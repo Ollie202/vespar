@@ -1,0 +1,14 @@
+# Dependencies & build artifacts
+node_modules/
+web/node_modules/
+web/dist/
+web/.vite/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.log
+
+# Local Gno keystores / temp data
+*.db
+gnodev-data/
