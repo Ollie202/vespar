@@ -1,128 +1,214 @@
 import React, { useState } from 'react'
-import { ArrowRight, ExternalLink, Github } from 'lucide-react'
-import { GNOWEB_URL, REALM_PATH } from '../lib/parleyClient'
+import { ArrowRight, ExternalLink, Github, Globe } from 'lucide-react'
+import { GNOWEB_URL, VESPAR_GITHUB_URL, VESPAR_X_URL, REALM_PATH } from '../lib/vesparClient'
+import { subscribeAlertEmail } from '../lib/supabase'
 
-export function Footer({ onOpenDocs }) {
+function XSocialIcon({ className = 'w-4 h-4' }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden="true">
+      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+    </svg>
+  )
+}
+
+export function Footer({ onNavigate, onOpenDocs, onOpenCreate }) {
   const [email, setEmail] = useState('')
   const [subscribed, setSubscribed] = useState(false)
 
   const handleSubscribe = (e) => {
     e.preventDefault()
     if (!email.trim()) return
+    subscribeAlertEmail(email.trim())
     setSubscribed(true)
     setEmail('')
   }
 
   return (
-    <footer className="relative overflow-hidden bg-[#050506] border-t border-white/10 pt-14 pb-12 px-6">
-      {/* Subtle curved vector track lines matching reference footer */}
-      <svg
-        viewBox="0 0 1440 220"
-        preserveAspectRatio="none"
-        className="pointer-events-none absolute inset-0 w-full h-full opacity-20"
-        fill="none"
-      >
-        <path d="M0 40H320C380 40 410 110 470 110H970C1030 110 1060 40 1120 40H1440" stroke="white" strokeWidth="1" />
-        <path d="M0 175H260C330 175 370 120 440 120H1000C1070 120 1110 175 1180 175H1440" stroke="white" strokeWidth="1" />
-        <circle cx="110" cy="110" r="24" stroke="white" strokeWidth="1" />
-        <circle cx="1330" cy="110" r="24" stroke="white" strokeWidth="1" />
-      </svg>
-
-      <div className="relative z-10 max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-10 items-start">
-        {/* Left */}
-        <div className="space-y-3">
-          <div className="flex items-center gap-2.5 text-xs font-semibold tracking-widest uppercase text-zinc-400">
-            <img
-              src="/logo.png"
-              alt="Parley logo"
-              className="w-7 h-7 rounded-lg object-cover bg-black border border-white/15 shrink-0"
-            />
-            <span>© 2026 PARLEY</span>
-          </div>
-          <p className="text-xs text-zinc-500 max-w-xs leading-relaxed">
-            Trustless commit-reveal bug bounty escrow built natively for Gno.land.
-          </p>
-          <div className="flex flex-wrap items-center gap-4 pt-1 text-[11px] font-semibold tracking-wider uppercase text-zinc-400">
-            <a
-              href={GNOWEB_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-white transition inline-flex items-center gap-1"
-            >
-              View Realm <ExternalLink className="w-3 h-3" />
-            </a>
-            <a
-              href="https://github.com/gnolang/gno"
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-white transition inline-flex items-center gap-1"
-            >
-              Gno.land <ExternalLink className="w-3 h-3" />
-            </a>
-          </div>
-        </div>
-
-        {/* Center */}
-        <div className="space-y-3">
-          <div className="text-[11px] font-semibold tracking-widest uppercase text-zinc-400">
-            Bounty Alerts
-          </div>
-          <form onSubmit={handleSubscribe} className="relative max-w-xs">
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => {
-                setEmail(e.target.value)
-                setSubscribed(false)
-              }}
-              placeholder="Email Address"
-              className="w-full h-10 pl-4 pr-11 rounded-full bg-transparent border border-white/25 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-white/60 transition"
-            />
-            <button
-              type="submit"
-              aria-label="Subscribe"
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full flex items-center justify-center text-zinc-300 hover:bg-white/10 hover:text-white transition"
-            >
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </form>
-          {subscribed && (
-            <p className="text-[11px] text-[#E8FF2A]">Subscribed to new Parley escrow alerts.</p>
-          )}
-        </div>
-
-        {/* Right */}
-        <div className="space-y-3 md:text-right">
-          <div className="text-[11px] font-semibold tracking-widest uppercase text-zinc-400">
-            On-Chain Contract
-          </div>
-          <div className="flex flex-wrap md:justify-end gap-2">
-            <a
-              href={GNOWEB_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="px-4 py-1.5 rounded-full border border-white/25 text-xs font-medium text-white hover:bg-white hover:text-black transition"
-            >
+    <footer className="bg-[#050506] text-zinc-400 border-t border-white/10">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-14 pb-10">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-10 pb-12">
+          {/* Brand Column */}
+          <div className="lg:col-span-4 space-y-4">
+            <div className="flex items-center gap-2.5">
+              <img
+                src="/logo.png"
+                alt="Vespar logo"
+                className="w-8 h-8 rounded-[10px] object-cover bg-black border border-white/15 shrink-0"
+              />
+              <span className="text-base font-extrabold tracking-tight text-white">Vespar</span>
+            </div>
+            <p className="text-xs text-zinc-400 leading-relaxed max-w-xs">
+              Trustless bug bounty escrow on Gno.land.
+            </p>
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.04] border border-white/10 text-[11px] font-mono text-zinc-300">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
               {REALM_PATH}
-            </a>
-            <button
-              type="button"
-              onClick={onOpenDocs}
-              className="px-4 py-1.5 rounded-full border border-white/25 text-xs font-medium text-zinc-200 hover:bg-white hover:text-black transition cursor-pointer"
-            >
-              Protocol Docs
-            </button>
+            </div>
+            <div className="flex items-center gap-2.5 pt-1">
+              <a
+                href={VESPAR_X_URL}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="Follow Vespar on X"
+                className="w-9 h-9 rounded-full bg-white/[0.05] border border-white/10 flex items-center justify-center text-zinc-300 hover:bg-white hover:text-black transition"
+              >
+                <XSocialIcon className="w-3.5 h-3.5" />
+              </a>
+              <a
+                href={VESPAR_GITHUB_URL}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="Vespar on GitHub"
+                className="w-9 h-9 rounded-full bg-white/[0.05] border border-white/10 flex items-center justify-center text-zinc-300 hover:bg-white hover:text-black transition"
+              >
+                <Github className="w-4 h-4" />
+              </a>
+              <a
+                href={GNOWEB_URL}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="Explore on gnoweb"
+                className="w-9 h-9 rounded-full bg-white/[0.05] border border-white/10 flex items-center justify-center text-zinc-300 hover:bg-white hover:text-black transition"
+              >
+                <Globe className="w-4 h-4" />
+              </a>
+            </div>
           </div>
-          <div className="flex md:justify-end items-center gap-3 pt-1 text-zinc-400">
-            <a
-              href="https://github.com/gnolang/gno"
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-white transition"
-              aria-label="GitHub"
-            >
-              <Github className="w-4 h-4" />
-            </a>
+
+          {/* Protocol Links */}
+          <div className="lg:col-span-2 space-y-3">
+            <h4 className="text-[11px] font-bold uppercase tracking-widest text-white">Protocol</h4>
+            <ul className="space-y-2.5 text-xs">
+              <li>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('home')}
+                  className="hover:text-white transition cursor-pointer"
+                >
+                  Active Bounties
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('leaderboard')}
+                  className="hover:text-white transition cursor-pointer"
+                >
+                  Leaderboard
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('disputes')}
+                  className="hover:text-white transition cursor-pointer"
+                >
+                  Arbitration & Disputes
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={onOpenCreate}
+                  className="hover:text-white transition cursor-pointer"
+                >
+                  Launch a Bounty
+                </button>
+              </li>
+            </ul>
+          </div>
+
+          {/* Resources Links */}
+          <div className="lg:col-span-3 space-y-3">
+            <h4 className="text-[11px] font-bold uppercase tracking-widest text-white">Resources</h4>
+            <ul className="space-y-2.5 text-xs">
+              <li>
+                <button
+                  type="button"
+                  onClick={onOpenDocs}
+                  className="hover:text-white transition cursor-pointer"
+                >
+                  How It Works
+                </button>
+              </li>
+              <li>
+                <a
+                  href={GNOWEB_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 hover:text-white transition"
+                >
+                  On-Chain Realm <ExternalLink className="w-3 h-3" />
+                </a>
+              </li>
+              <li>
+                <a
+                  href="https://docs.gno.land"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 hover:text-white transition"
+                >
+                  Gno.land Docs <ExternalLink className="w-3 h-3" />
+                </a>
+              </li>
+              <li>
+                <a
+                  href={VESPAR_GITHUB_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 hover:text-white transition"
+                >
+                  GitHub <ExternalLink className="w-3 h-3" />
+                </a>
+              </li>
+            </ul>
+          </div>
+
+          {/* Security Alerts Column */}
+          <div className="lg:col-span-3 space-y-3">
+            <h4 className="text-[11px] font-bold uppercase tracking-widest text-white">Security Alerts</h4>
+            <p className="text-xs text-zinc-400 leading-relaxed">
+              Get notified when high-reward Gno.land escrows launch or disputes open.
+            </p>
+            <form onSubmit={handleSubscribe} className="relative">
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value)
+                  setSubscribed(false)
+                }}
+                placeholder="you@protocol.xyz"
+                className="w-full h-10 pl-4 pr-11 rounded-full bg-white/[0.04] border border-white/15 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-white/40 transition"
+              />
+              <button
+                type="submit"
+                aria-label="Subscribe to alerts"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-white text-black flex items-center justify-center hover:bg-[#E8FF2A] transition cursor-pointer"
+              >
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </form>
+            {subscribed && (
+              <p className="text-[11px] text-[#E8FF2A]">Subscribed to Vespar security alerts.</p>
+            )}
+          </div>
+        </div>
+
+        {/* Bottom Legal & Network Bar */}
+        <div className="pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px] text-zinc-500">
+          <div>Â© 2026 Vespar Protocol. All rights reserved.</div>
+          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
+            <button type="button" onClick={onOpenDocs} className="hover:text-zinc-300 transition cursor-pointer">
+              Terms of Service
+            </button>
+            <button type="button" onClick={onOpenDocs} className="hover:text-zinc-300 transition cursor-pointer">
+              Privacy Policy
+            </button>
+            <button type="button" onClick={onOpenDocs} className="hover:text-zinc-300 transition cursor-pointer">
+              Disclosure Policy
+            </button>
+            <span className="text-zinc-400 font-medium">Built on Gno.land</span>
           </div>
         </div>
       </div>

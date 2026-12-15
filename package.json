@@ -1,0 +1,10 @@
+{
+  "name": "vespar",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "build": "npm --prefix web install && npm --prefix web run build",
+    "start": "node web/server.js",
+    "dev": "npm --prefix web run dev"
+  }
+}

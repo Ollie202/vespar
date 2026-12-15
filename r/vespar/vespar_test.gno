@@ -1,4 +1,4 @@
-package parley
+package vespar
 
 import (
 	"chain"
@@ -13,9 +13,9 @@ const (
 	testOwnerAddr  = address("g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5")
 	testHackerAddr = address("g1us8428u2a5satrlxzagqqa5m6vmuze025anjlj")
 	testOtherAddr  = address("g1vh7krmhyjva5xwqnlv5p8u2a5satrlxzagqq00")
-	testJudge1     = address("g1judge1parley0000000000000000000000000001")
-	testJudge2     = address("g1judge2parley0000000000000000000000000002")
-	testJudge3     = address("g1judge3parley0000000000000000000000000003")
+	testJudge1     = address("g1judge1Vespar0000000000000000000000000001")
+	testJudge2     = address("g1judge2Vespar0000000000000000000000000002")
+	testJudge3     = address("g1judge3Vespar0000000000000000000000000003")
 	validSHA256    = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 	validSHA256Alt = "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae"
 )
@@ -364,7 +364,7 @@ func TestRevealAndDisputeAndJudgeVotePayout(cur realm, t *testing.T) {
 	bountyID := fundAndCreateBounty(cur, 6_000_000, "Oracle Manipulation Bounty", "Price feed safety.", "Critical: 4 GNOT")
 
 	reportText := "TWAP window can be manipulated in a single block to borrow unbacked funds."
-	salt := "parley-salt-99"
+	salt := "Vespar-salt-99"
 	commitHash := sha256Hex(reportText, salt)
 
 	// Hacker commits hash
@@ -400,7 +400,7 @@ func TestRevealAndDisputeAndJudgeVotePayout(cur realm, t *testing.T) {
 		JudgeVote(cross(cur), reportID, true, 4_000_000)
 	}, "not a trusted judge")
 
-	// Judge 1 votes approve (1/3 — not yet resolved)
+	// Judge 1 votes approve (1/3 â€” not yet resolved)
 	testing.SetRealm(testing.NewUserRealm(testJudge1))
 	testing.SetOriginCaller(testJudge1)
 	JudgeVote(cross(cur), reportID, true, 4_000_000)
@@ -463,7 +463,7 @@ func TestRenderHomeAndSingleBounty(cur realm, t *testing.T) {
 	if !strings.Contains(homeOut, "Total GNOT Locked") || !strings.Contains(homeOut, "2.5 GNOT") {
 		t.Fatalf("expected total locked GNOT in home Render, got:\n%s", homeOut)
 	}
-	if !strings.Contains(homeOut, "(/r/parley:bounty/1)") {
+	if !strings.Contains(homeOut, "(/r/vespar:bounty/1)") {
 		t.Fatalf("expected clickable bounty link in home Render, got:\n%s", homeOut)
 	}
 	if !strings.Contains(homeOut, "Resolved Payouts") {

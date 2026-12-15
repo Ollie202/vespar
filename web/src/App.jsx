@@ -1,90 +1,288 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  Check,
   ChevronDown,
+  Copy,
   ExternalLink,
   Gavel,
-  Shield,
-  Sparkles,
-  Trophy,
+  Hash,
+  LayoutDashboard,
+  Lock,
+  LogOut,
+  Menu,
+  Pencil,
+  ShieldCheck,
   Wallet,
   X,
 } from 'lucide-react'
-import { HeroFloatingBadges, ParleyLogoIcon } from './components/HeroBadges'
+import { HeroFloatingBadges, VesparLogoIcon } from './components/HeroBadges'
 import { BountyCardVisual } from './components/BountyCardVisual'
 import { CreateBountyModal } from './components/CreateBountyModal'
 import { BountyDetailModal } from './components/BountyDetailModal'
+import { LeaderboardView } from './components/LeaderboardView'
+import { DisputesView } from './components/DisputesView'
+import { ProfilePage } from './components/ProfilePage'
+import { ProfileAvatar, ProfileSetupModal } from './components/ProfileSetupModal'
 import { Footer } from './components/Footer'
 import {
+  DEFAULT_GNOT_USD_PRICE,
   DEMO_ACCOUNTS,
   GNOWEB_URL,
   REALM_PATH,
   WITHDRAW_TIMELOCK_SEC,
-  checkLocalGnodevStatus,
+  clearLegacyProfileCache,
   connectAdenaWallet,
   createInitialDemoState,
   executeAdenaCall,
+  fetchLiveGnotPriceUsd,
   formatGNOT,
+  formatUSD,
   hasAdena,
+  hasSavedProfile,
+  loadProfileMeta,
+  saveProfileMeta,
   sha256Hex,
   shortenAddr,
-} from './lib/parleyClient'
+  ugnotToUsd,
+} from './lib/vesparClient'
+import {
+  syncProfileToSupabase,
+  upsertBountyToSupabase,
+  upsertDisputeToSupabase,
+  upsertReportToSupabase,
+} from './lib/supabase'
 
 export default function App() {
   const [state, setState] = useState(createInitialDemoState)
+  const [gnotPrice, setGnotPrice] = useState({
+    priceUsd: DEFAULT_GNOT_USD_PRICE,
+    isLive: false,
+    source: 'Reference',
+  })
+
+  // Wallet & Profile state
+  const [connected, setConnected] = useState(false)
   const [walletMode, setWalletMode] = useState('demo') // 'demo' | 'adena'
-  const [walletAddr, setWalletAddr] = useState(DEMO_ACCOUNTS.owner)
+  const [walletAddr, setWalletAddr] = useState('')
+  const [pendingAuth, setPendingAuth] = useState(null) // { addr, mode } while completing first-time signup
+  const [profileVersion, setProfileVersion] = useState(0)
   const [walletMenuOpen, setWalletMenuOpen] = useState(false)
   const [walletError, setWalletError] = useState('')
-  const [nodeInfo, setNodeInfo] = useState({ online: false })
+  const [copiedAddr, setCopiedAddr] = useState(false)
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
-  const [activeNav, setActiveNav] = useState('bounties')
+  // Modals
+  const [profileModal, setProfileModal] = useState({ open: false, isFirstTime: false })
+  const [createModal, setCreateModal] = useState({ open: false, isProtocolApplication: false })
+
+  // Top-level page view: 'home' | 'disputes' | 'leaderboard' | 'profile'
+  const [view, setView] = useState('home')
   const [filter, setFilter] = useState('All')
+  const [filterMenuOpen, setFilterMenuOpen] = useState(false)
   const [selectedBountyId, setSelectedBountyId] = useState(null)
-  const [showCreateModal, setShowCreateModal] = useState(false)
-  const [showDocsModal, setShowDocsModal] = useState(false)
   const [toast, setToast] = useState(null)
 
+  const walletMenuRef = useRef(null)
+  const filterMenuRef = useRef(null)
+
+  // Clear legacy v1/v2 cached profiles once + fetch live GNOT/USD price every 5 minutes
   useEffect(() => {
-    checkLocalGnodevStatus().then(setNodeInfo)
+    clearLegacyProfileCache()
+    let cancelled = false
+    const refreshPrice = () => {
+      fetchLiveGnotPriceUsd().then((p) => {
+        if (!cancelled) setGnotPrice(p)
+      })
+    }
+    refreshPrice()
+    const intervalId = setInterval(refreshPrice, 5 * 60 * 1000)
+    return () => {
+      cancelled = true
+      clearInterval(intervalId)
+    }
   }, [])
+
+  // Close dropdowns on outside click or Escape key
+  useEffect(() => {
+    if (!walletMenuOpen && !filterMenuOpen) return
+    const handleMouseDown = (e) => {
+      if (walletMenuRef.current && !walletMenuRef.current.contains(e.target)) {
+        setWalletMenuOpen(false)
+      }
+      if (filterMenuRef.current && !filterMenuRef.current.contains(e.target)) {
+        setFilterMenuOpen(false)
+      }
+    }
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setWalletMenuOpen(false)
+        setFilterMenuOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleMouseDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [walletMenuOpen, filterMenuOpen])
 
   const showToast = (msg) => {
     setToast(msg)
-    setTimeout(() => setToast(null), 3800)
+    setTimeout(() => setToast(null), 3500)
+  }
+
+  const navigate = (nextView) => {
+    setView(nextView)
+    setMobileMenuOpen(false)
+    setWalletMenuOpen(false)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const scrollToDocs = () => {
+    setMobileMenuOpen(false)
+    setWalletMenuOpen(false)
+    if (view !== 'home') {
+      setView('home')
+      setTimeout(() => {
+        document.getElementById('docs')?.scrollIntoView({ behavior: 'smooth' })
+      }, 60)
+    } else {
+      document.getElementById('docs')?.scrollIntoView({ behavior: 'smooth' })
+    }
+  }
+
+  const finishWalletSignIn = (addr, mode) => {
+    const alreadyExists = hasSavedProfile(addr)
+    setWalletError('')
+    setWalletMenuOpen(false)
+    setMobileMenuOpen(false)
+
+    if (!alreadyExists) {
+      // Do NOT sign in or create a default profile until they complete signup
+      setPendingAuth({ addr, mode })
+      setProfileModal({ open: true, isFirstTime: true })
+    } else {
+      setPendingAuth(null)
+      setConnected(true)
+      setWalletMode(mode)
+      setWalletAddr(addr)
+      const saved = loadProfileMeta(addr)
+      showToast(`Signed in as ${saved.displayName}`)
+    }
   }
 
   const handleConnectAdena = async () => {
     setWalletError('')
     try {
       const addr = await connectAdenaWallet()
-      setWalletMode('adena')
-      setWalletAddr(addr)
-      setWalletMenuOpen(false)
-      showToast(`Connected Adena: ${shortenAddr(addr)}`)
+      finishWalletSignIn(addr, 'adena')
     } catch (err) {
-      setWalletError(err?.message || 'Could not connect Adena')
+      setWalletError(err?.message || 'Could not connect Adena Wallet')
     }
   }
 
-  const handleEnableDemo = () => {
-    setWalletMode('demo')
-    setWalletAddr(DEMO_ACCOUNTS.owner)
-    setWalletError('')
-    setWalletMenuOpen(false)
-    showToast('Demo Mode active — all r/parley flows unlocked!')
+  // Default Sandbox connect = Bug Hunter (DEMO_ACCOUNTS.hacker)
+  const handleConnectSandbox = (addr = DEMO_ACCOUNTS.hacker) => {
+    finishWalletSignIn(addr, 'demo')
   }
 
-  // --- Contract Actions (Adena or Demo Mode) ---
+  const handleDisconnect = () => {
+    setConnected(false)
+    setWalletAddr('')
+    setWalletMenuOpen(false)
+    setMobileMenuOpen(false)
+    if (view === 'profile') setView('home')
+    showToast('Wallet disconnected')
+  }
 
-  const handleCreateBounty = async ({ title, category, theme, rules, severityTiers, lockedAmount }) => {
-    if (walletMode === 'adena') {
+  const handleSaveProfileModal = (updatedMeta) => {
+    const targetAddr = pendingAuth?.addr || walletAddr
+    if (!targetAddr) return
+    saveProfileMeta(targetAddr, updatedMeta)
+    syncProfileToSupabase(targetAddr, updatedMeta)
+    if (pendingAuth) {
+      setConnected(true)
+      setWalletMode(pendingAuth.mode)
+      setWalletAddr(pendingAuth.addr)
+      setPendingAuth(null)
+    }
+    setProfileVersion((v) => v + 1)
+    setProfileModal({ open: false, isFirstTime: false })
+    showToast(`Signed in as ${updatedMeta.displayName}`)
+  }
+
+  const handleCloseProfileModal = () => {
+    // If they cancel first-time signup, stay disconnected on "Connect Wallet"
+    if (profileModal.isFirstTime) {
+      setPendingAuth(null)
+    }
+    setProfileModal({ open: false, isFirstTime: false })
+  }
+
+  const handleCopyWallet = () => {
+    if (!walletAddr) return
+    navigator.clipboard?.writeText(walletAddr)
+    setCopiedAddr(true)
+    setTimeout(() => setCopiedAddr(false), 1800)
+  }
+
+  const openProtocolOwnerApplication = () => {
+    setProfileModal({ open: false, isFirstTime: false })
+    setWalletMenuOpen(false)
+    setCreateModal({ open: true, isProtocolApplication: true })
+  }
+
+  const activeCallerAddr = connected ? walletAddr : DEMO_ACCOUNTS.hacker
+  const currentProfile = useMemo(
+    () => (connected ? loadProfileMeta(walletAddr) : null),
+    [connected, walletAddr, profileVersion]
+  )
+  const priceUsd = gnotPrice.priceUsd
+
+  // --- Contract Actions (Adena or Sandbox) ---
+
+  const handleCreateBounty = async ({
+    title,
+    category,
+    theme,
+    logoUrl,
+    rules,
+    severityTiers,
+    lockedAmount,
+    platformFeeUgnot,
+    upgradeToOwner,
+  }) => {
+    const totalSend = lockedAmount + (platformFeeUgnot || 0)
+    if (connected && walletMode === 'adena') {
       await executeAdenaCall({
         caller: walletAddr,
         func: 'CreateBounty',
         args: [title, rules, severityTiers],
-        send: `${lockedAmount}ugnot`,
+        send: `${totalSend}ugnot`,
       })
     }
+
+    const effectiveAddr = pendingAuth?.addr || (connected ? walletAddr : '')
+    if (effectiveAddr && (upgradeToOwner || logoUrl)) {
+      const prevMeta = loadProfileMeta(effectiveAddr)
+      const nextMeta = {
+        ...prevMeta,
+        role: 'owner',
+        companyLogoUrl: logoUrl || prevMeta.companyLogoUrl,
+        displayName: prevMeta.displayName || title,
+      }
+      saveProfileMeta(effectiveAddr, nextMeta)
+      syncProfileToSupabase(effectiveAddr, nextMeta)
+      if (pendingAuth) {
+        setConnected(true)
+        setWalletMode(pendingAuth.mode)
+        setWalletAddr(pendingAuth.addr)
+        setPendingAuth(null)
+      }
+      setProfileVersion((v) => v + 1)
+    }
+
     setState((prev) => {
       const id = prev.nextBountyID
       const newBounty = {
@@ -92,7 +290,8 @@ export default function App() {
         title,
         category,
         theme,
-        owner: walletAddr,
+        logoUrl: logoUrl || '',
+        owner: activeCallerAddr,
         rules,
         severityTiers,
         lockedAmount,
@@ -101,17 +300,22 @@ export default function App() {
         createdAt: Math.floor(Date.now() / 1000),
         status: 'ACTIVE',
       }
+      upsertBountyToSupabase(newBounty)
       return {
         ...prev,
         nextBountyID: id + 1,
         bounties: [newBounty, ...prev.bounties],
       }
     })
-    showToast(`Bounty "${title}" created with ${formatGNOT(lockedAmount)} locked!`)
+    showToast(
+      upgradeToOwner
+        ? `Protocol verified! "${title}" live with ${formatUSD(ugnotToUsd(lockedAmount, priceUsd))} locked`
+        : `Bounty "${title}" live with ${formatUSD(ugnotToUsd(lockedAmount, priceUsd))} locked`
+    )
   }
 
   const handleSubmitHash = async (bountyID, commitHash) => {
-    if (walletMode === 'adena') {
+    if (connected && walletMode === 'adena') {
       await executeAdenaCall({
         caller: walletAddr,
         func: 'SubmitHash',
@@ -123,16 +327,18 @@ export default function App() {
         throw new Error('Duplicate commitHash already submitted for this bounty')
       }
       const id = prev.nextReportID
+      const hackerAddr = connected ? walletAddr : DEMO_ACCOUNTS.hacker
       const newReport = {
         id,
         bountyID,
-        hacker: walletMode === 'adena' ? walletAddr : DEMO_ACCOUNTS.hacker,
+        hacker: hackerAddr,
         commitHash,
         submittedAt: Math.floor(Date.now() / 1000),
         status: 'COMMITTED',
         revealedText: '',
         paidAmount: 0,
       }
+      upsertReportToSupabase(newReport)
       return {
         ...prev,
         nextReportID: id + 1,
@@ -148,13 +354,14 @@ export default function App() {
     if (amount <= 0 || amount > bounty.lockedAmount) {
       throw new Error('Payout amount must be positive and within locked escrow balance')
     }
-    if (walletMode === 'adena') {
+    if (connected && walletMode === 'adena') {
       await executeAdenaCall({
         caller: walletAddr,
         func: 'ApproveAndPay',
         args: [reportID, amount],
       })
     }
+    const frozenUsd = ugnotToUsd(amount, priceUsd)
     setState((prev) => ({
       ...prev,
       bounties: prev.bounties.map((b) =>
@@ -167,7 +374,7 @@ export default function App() {
           : b
       ),
       reports: prev.reports.map((r) =>
-        r.id === reportID ? { ...r, status: 'Paid', paidAmount: amount } : r
+        r.id === reportID ? { ...r, status: 'Paid', paidAmount: amount, paidAmountUsd: frozenUsd } : r
       ),
       disputes: prev.disputes[reportID]
         ? {
@@ -183,6 +390,10 @@ export default function App() {
         ...prev.hackerEarnings,
         [report.hacker]: (prev.hackerEarnings[report.hacker] || 0) + amount,
       },
+      hackerEarningsUsd: {
+        ...prev.hackerEarningsUsd,
+        [report.hacker]: (prev.hackerEarningsUsd?.[report.hacker] || 0) + frozenUsd,
+      },
     }))
   }
 
@@ -194,13 +405,23 @@ export default function App() {
     if (computed !== report.commitHash) {
       throw new Error('Commit hash mismatch: sha256(reportText + salt) does not match stored commitHash')
     }
-    if (walletMode === 'adena') {
+    if (connected && walletMode === 'adena') {
       await executeAdenaCall({
         caller: walletAddr,
         func: 'RevealAndDispute',
         args: [reportID, reportText, salt],
       })
     }
+    const newDispute = {
+      reportID,
+      bountyID: report.bountyID,
+      hacker: report.hacker,
+      revealedText: reportText,
+      status: 'OPEN',
+      resolvedPayout: 0,
+      votes: {},
+    }
+    upsertDisputeToSupabase(newDispute)
     setState((prev) => ({
       ...prev,
       reports: prev.reports.map((r) =>
@@ -208,15 +429,7 @@ export default function App() {
       ),
       disputes: {
         ...prev.disputes,
-        [reportID]: {
-          reportID,
-          bountyID: report.bountyID,
-          hacker: report.hacker,
-          revealedText: reportText,
-          status: 'OPEN',
-          resolvedPayout: 0,
-          votes: {},
-        },
+        [reportID]: newDispute,
       },
     }))
   }
@@ -226,12 +439,12 @@ export default function App() {
     const report = state.reports.find((r) => r.id === reportID)
     const bounty = state.bounties.find((b) => b.id === report?.bountyID)
     if (!dispute || dispute.status !== 'OPEN') throw new Error('Dispute is not open')
-    const voter = walletMode === 'adena' ? walletAddr : judgeAddr
+    const voter = connected && walletMode === 'adena' ? walletAddr : judgeAddr
     if (dispute.votes[voter]) throw new Error('This judge has already voted on this dispute')
     if (approve && (payoutAmount <= 0 || payoutAmount > bounty.lockedAmount)) {
       throw new Error('Payout must be positive and within locked bounty balance')
     }
-    if (walletMode === 'adena') {
+    if (connected && walletMode === 'adena') {
       await executeAdenaCall({
         caller: walletAddr,
         func: 'JudgeVote',
@@ -246,6 +459,7 @@ export default function App() {
       const rejections = Object.values(updatedVotes).filter((v) => !v.approve).length
 
       if (approvals >= 2) {
+        const frozenUsd = ugnotToUsd(payoutAmount, priceUsd)
         return {
           ...prev,
           bounties: prev.bounties.map((b) =>
@@ -258,7 +472,9 @@ export default function App() {
               : b
           ),
           reports: prev.reports.map((r) =>
-            r.id === reportID ? { ...r, status: 'RESOLVED', paidAmount: payoutAmount } : r
+            r.id === reportID
+              ? { ...r, status: 'RESOLVED', paidAmount: payoutAmount, paidAmountUsd: frozenUsd }
+              : r
           ),
           disputes: {
             ...prev.disputes,
@@ -272,6 +488,10 @@ export default function App() {
           hackerEarnings: {
             ...prev.hackerEarnings,
             [report.hacker]: (prev.hackerEarnings[report.hacker] || 0) + payoutAmount,
+          },
+          hackerEarningsUsd: {
+            ...prev.hackerEarningsUsd,
+            [report.hacker]: (prev.hackerEarningsUsd?.[report.hacker] || 0) + frozenUsd,
           },
         }
       }
@@ -298,7 +518,7 @@ export default function App() {
   }
 
   const handleRequestWithdraw = async (bountyID) => {
-    if (walletMode === 'adena') {
+    if (connected && walletMode === 'adena') {
       await executeAdenaCall({ caller: walletAddr, func: 'RequestWithdraw', args: [bountyID] })
     }
     setState((prev) => ({
@@ -326,7 +546,7 @@ export default function App() {
     if (openDisp) {
       throw new Error('Cannot withdraw while an active dispute exists for this bounty')
     }
-    if (walletMode === 'adena') {
+    if (connected && walletMode === 'adena') {
       await executeAdenaCall({ caller: walletAddr, func: 'ExecuteWithdraw', args: [bountyID] })
     }
     setState((prev) => ({
@@ -348,399 +568,694 @@ export default function App() {
     }))
   }
 
-  // --- Derived Views ---
+  // --- Derived Metrics ---
 
   const totalLocked = useMemo(
     () => state.bounties.reduce((acc, b) => acc + b.lockedAmount, 0),
     [state.bounties]
   )
-  const totalPaid = useMemo(
-    () => state.reports.reduce((acc, r) => acc + (r.paidAmount || 0), 0),
-    [state.reports]
+  const totalPaidUsd = useMemo(
+    () =>
+      state.reports.reduce(
+        (acc, r) => acc + (r.paidAmount > 0 ? (r.paidAmountUsd ?? ugnotToUsd(r.paidAmount, priceUsd)) : 0),
+        0
+      ),
+    [state.reports, priceUsd]
   )
 
   const filteredBounties = useMemo(() => {
-    return state.bounties.filter((b) => {
-      if (filter === 'High Reward') return b.lockedAmount >= 40_000_000
-      if (filter === 'Disputed') {
-        return state.reports.some((r) => r.bountyID === b.id && Boolean(state.disputes[r.id]))
+    const list = state.bounties.filter((b) => {
+      if (filter === 'DEX & DeFi') return ['DEX', 'Lending', 'Staking'].includes(b.category)
+      if (filter === 'DAOs & Governance') return b.category === 'DAO'
+      if (filter === 'Bridges & Infra') return ['Bridge', 'Wallet', 'Infra'].includes(b.category)
+      if (filter === 'Recently Paid') {
+        return state.reports.some(
+          (r) => r.bountyID === b.id && (r.status === 'Paid' || r.status === 'RESOLVED')
+        )
       }
       return true
     })
-  }, [state.bounties, state.reports, state.disputes, filter])
+    if (filter === 'Highest Pool') {
+      return [...list].sort((a, b) => b.lockedAmount - a.lockedAmount)
+    }
+    if (filter === 'Newest') {
+      return [...list].sort((a, b) => b.createdAt - a.createdAt)
+    }
+    return list
+  }, [state.bounties, state.reports, filter])
 
   const selectedBounty = state.bounties.find((b) => b.id === selectedBountyId)
+  const isLightHeader = view === 'home'
 
-  const scrollToSection = (id, navKey) => {
-    setActiveNav(navKey)
-    const el = document.getElementById(id)
-    if (el) el.scrollIntoView({ behavior: 'smooth' })
-  }
+  const myEarnedUsd = connected
+    ? (state.hackerEarningsUsd?.[walletAddr] ?? ugnotToUsd(state.hackerEarnings[walletAddr] || 0, priceUsd))
+    : 0
+  const myEscrowed = connected
+    ? state.bounties.filter((b) => b.owner === walletAddr).reduce((s, b) => s + b.lockedAmount, 0)
+    : 0
+  const isOwner = currentProfile?.role === 'owner' || state.bounties.some((b) => b.owner === walletAddr)
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="min-h-screen flex flex-col bg-[#060607]">
       {/* Toast Notification */}
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-full bg-[#E8FF2A] text-black text-xs font-bold shadow-xl flex items-center gap-2">
-          <Sparkles className="w-3.5 h-3.5" />
-          {toast}
+        <div className="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-full bg-[#E8FF2A] text-black text-xs font-bold shadow-xl flex items-center gap-2 max-w-[calc(100vw-2.5rem)]">
+          <Check className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">{toast}</span>
         </div>
       )}
 
-      {/* ==================== 1. TOP HERO SECTION (LIGHT MODE) ==================== */}
-      <section className="relative bg-dot-light text-[#0A0A0C] overflow-hidden">
-        {/* Minimalist Top Navigation Bar */}
-        <header className="relative z-20 max-w-6xl mx-auto px-6 py-5 flex items-center justify-between">
-          <div className="flex items-center gap-7">
-            <a href="#top" className="flex items-center gap-2.5 group">
-              <ParleyLogoIcon />
-              <span className="font-extrabold text-sm tracking-tight text-black">Parley</span>
-            </a>
+      {/* ==================== TOP NAVIGATION BAR ==================== */}
+      <header
+        className={`relative z-30 w-full transition-colors ${
+          isLightHeader
+            ? 'bg-dot-light text-[#0A0A0C]'
+            : 'bg-[#060607] text-white border-b border-white/10'
+        }`}
+      >
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between gap-4">
+          {/* Top-Left: Logo + Bounties, Disputes, Leaderboard, Docs */}
+          <div className="flex items-center gap-6 lg:gap-8">
+            <button
+              type="button"
+              onClick={() => navigate('home')}
+              className="flex items-center gap-2.5 cursor-pointer shrink-0"
+            >
+              <VesparLogoIcon />
+              <span
+                className={`font-extrabold text-sm tracking-tight ${
+                  isLightHeader ? 'text-black' : 'text-white'
+                }`}
+              >
+                Vespar
+              </span>
+            </button>
 
-            <nav className="hidden md:flex items-center gap-6 text-[12px] font-semibold">
+            <nav className="hidden md:flex items-center gap-6 text-[13px] font-semibold">
               <button
                 type="button"
-                onClick={() => scrollToSection('bounties', 'bounties')}
+                onClick={() => navigate('home')}
                 className={`transition cursor-pointer ${
-                  activeNav === 'bounties' ? 'text-[#2563EB]' : 'text-zinc-600 hover:text-black'
+                  view === 'home'
+                    ? isLightHeader
+                      ? 'text-[#2563EB]'
+                      : 'text-[#E8FF2A]'
+                    : isLightHeader
+                      ? 'text-zinc-600 hover:text-black'
+                      : 'text-zinc-400 hover:text-white'
                 }`}
               >
                 Bounties
               </button>
               <button
                 type="button"
-                onClick={() => scrollToSection('disputes', 'disputes')}
+                onClick={() => navigate('disputes')}
                 className={`transition cursor-pointer ${
-                  activeNav === 'disputes' ? 'text-[#2563EB]' : 'text-zinc-600 hover:text-black'
+                  view === 'disputes'
+                    ? isLightHeader
+                      ? 'text-[#2563EB]'
+                      : 'text-[#E8FF2A]'
+                    : isLightHeader
+                      ? 'text-zinc-600 hover:text-black'
+                      : 'text-zinc-400 hover:text-white'
                 }`}
               >
                 Disputes
               </button>
               <button
                 type="button"
-                onClick={() => scrollToSection('hall-of-fame', 'hall')}
+                onClick={() => navigate('leaderboard')}
                 className={`transition cursor-pointer ${
-                  activeNav === 'hall' ? 'text-[#2563EB]' : 'text-zinc-600 hover:text-black'
+                  view === 'leaderboard'
+                    ? isLightHeader
+                      ? 'text-[#2563EB]'
+                      : 'text-[#E8FF2A]'
+                    : isLightHeader
+                      ? 'text-zinc-600 hover:text-black'
+                      : 'text-zinc-400 hover:text-white'
                 }`}
               >
-                Hall of Fame
+                Leaderboard
               </button>
               <button
                 type="button"
-                onClick={() => setShowDocsModal(true)}
-                className="text-zinc-600 hover:text-black transition cursor-pointer"
+                onClick={scrollToDocs}
+                className={`transition cursor-pointer ${
+                  isLightHeader ? 'text-zinc-600 hover:text-black' : 'text-zinc-400 hover:text-white'
+                }`}
               >
                 Docs
               </button>
             </nav>
           </div>
 
-          {/* Right: Connect Wallet + Demo Mode */}
-          <div className="relative flex items-center gap-2.5">
-            {nodeInfo.online && (
-              <a
-                href={GNOWEB_URL}
-                target="_blank"
-                rel="noreferrer"
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/80 border border-black/10 text-[11px] font-semibold text-zinc-700 hover:border-black/30 transition"
-                title="Connected to local gnodev node"
-              >
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                gnodev #{nodeInfo.height}
-              </a>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setWalletMenuOpen((v) => !v)}
-              className="px-5 py-2.5 rounded-full bg-[#0A0A0C] text-white text-xs font-semibold hover:bg-zinc-800 transition inline-flex items-center gap-2 shadow-sm cursor-pointer"
-            >
-              <Wallet className="w-3.5 h-3.5" />
-              {walletMode === 'adena'
-                ? shortenAddr(walletAddr)
-                : 'Connect Wallet'}
-            </button>
-
-            {walletMenuOpen && (
-              <div className="absolute right-0 top-12 w-72 rounded-2xl bg-white border border-black/10 shadow-2xl p-4 text-left z-30">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2">
-                  Gno.land Wallet
-                </div>
-                <button
-                  type="button"
-                  onClick={handleConnectAdena}
-                  className="w-full py-2.5 px-4 rounded-xl bg-[#0A0A0C] text-white text-xs font-semibold hover:bg-zinc-800 transition flex items-center justify-between cursor-pointer"
-                >
-                  <span>Adena Wallet</span>
-                  <span className="text-[10px] text-zinc-400">
-                    {hasAdena() ? 'Detected' : 'Extension'}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleEnableDemo}
-                  className="w-full mt-2 py-2.5 px-4 rounded-xl bg-[#E8FF2A] text-black text-xs font-bold hover:bg-[#d7ee1a] transition flex items-center justify-between cursor-pointer"
-                >
-                  <span>1-Click Demo Mode</span>
-                  <span className="text-[10px] font-semibold">
-                    {walletMode === 'demo' ? 'Active' : 'Try Free'}
-                  </span>
-                </button>
-                {walletError && (
-                  <p className="mt-2.5 text-[11px] text-red-600 leading-snug">{walletError}</p>
-                )}
-                <p className="mt-2.5 text-[10px] text-zinc-500 leading-snug">
-                  Demo Mode lets you test CreateBounty, SHA-256 commit-reveal, 7-day timelock, and 2/3 judge voting with zero setup.
-                </p>
-              </div>
-            )}
-          </div>
-        </header>
-
-        {/* Hero Centerpiece + Floating 3D Squircle Badges */}
-        <div className="relative max-w-6xl mx-auto px-6 pt-16 pb-24 md:pt-24 md:pb-32 text-center">
-          <HeroFloatingBadges />
-
-          <div className="relative z-10 max-w-xl mx-auto">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/85 border border-black/10 text-[11px] font-semibold text-zinc-700 mb-6 shadow-xs">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#2563EB]" />
-              Live on Gno.land · <span className="font-mono">{REALM_PATH}</span>
-            </div>
-
-            <h1 className="text-4xl sm:text-5xl md:text-[56px] font-extrabold tracking-[-0.035em] leading-[1.06] text-[#0A0A0C]">
-              Trustless Bug
-              <br />
-              Hunter Escrow
-            </h1>
-
-            <p className="mt-5 text-sm md:text-[15px] text-zinc-500 max-w-md mx-auto leading-relaxed">
-              Lock GNOT bounties with a 7-day anti-rug timelock, commit SHA-256 bug proofs privately, and settle disputes via 2-of-3 judge arbitration.
-            </p>
-
-            <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+          {/* Top-Right: Single Profile Pill / Connect Wallet + Smooth Animated Dropdown */}
+          <div ref={walletMenuRef} className="relative flex items-center gap-2">
+            {connected ? (
               <button
                 type="button"
-                onClick={() => setShowCreateModal(true)}
-                className="px-7 py-3 rounded-full bg-[#0A0A0C] text-white text-xs font-bold tracking-wide hover:bg-zinc-800 hover:scale-[1.02] transition shadow-md cursor-pointer"
+                onClick={() => setWalletMenuOpen((v) => !v)}
+                className={`pl-1.5 pr-3.5 py-1.5 rounded-full text-xs font-bold transition inline-flex items-center gap-2 shadow-sm cursor-pointer ${
+                  isLightHeader
+                    ? 'bg-[#0A0A0C] text-white hover:bg-zinc-800'
+                    : 'bg-white text-black hover:bg-zinc-200'
+                }`}
               >
-                Launch a Bounty
+                <ProfileAvatar profile={currentProfile} address={walletAddr} size="sm" />
+                <span className="max-w-[110px] sm:max-w-[140px] truncate">
+                  {currentProfile?.displayName || shortenAddr(walletAddr)}
+                </span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 opacity-70 transition-transform duration-200 ${
+                    walletMenuOpen ? 'rotate-180' : ''
+                  }`}
+                />
               </button>
-              <a
-                href={GNOWEB_URL}
-                target="_blank"
-                rel="noreferrer"
-                className="px-5 py-3 rounded-full bg-white/90 border border-black/12 text-black text-xs font-semibold hover:bg-white transition inline-flex items-center gap-1.5"
+            ) : (
+              <button
+                type="button"
+                onClick={() => setWalletMenuOpen((v) => !v)}
+                className={`px-4 sm:px-5 py-2.5 rounded-full text-xs font-semibold transition inline-flex items-center gap-2 shadow-sm cursor-pointer ${
+                  isLightHeader
+                    ? 'bg-[#0A0A0C] text-white hover:bg-zinc-800'
+                    : 'bg-white text-black hover:bg-zinc-200'
+                }`}
               >
-                gnoweb Realm <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-            </div>
-          </div>
-        </div>
-      </section>
+                <Wallet className="w-3.5 h-3.5" />
+                <span>Connect Wallet</span>
+              </button>
+            )}
 
-      {/* ==================== 2. ACTIVE BOUNTIES SECTION (DARK MODE) ==================== */}
-      <section id="bounties" className="bg-dot-dark text-white py-16 md:py-20 px-6 border-t border-white/10">
-        <div className="max-w-6xl mx-auto">
-          {/* Header Row with White Pill Filter Dropdown */}
-          <div className="flex flex-wrap items-center justify-between gap-4 mb-10">
-            <div className="flex items-center gap-4">
-              <h2 className="text-xl md:text-2xl font-bold tracking-tight text-white">
-                Active Bounties
-              </h2>
+            {/* Mobile Hamburger Button */}
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-label="Toggle navigation menu"
+              className={`md:hidden w-9 h-9 rounded-full flex items-center justify-center transition cursor-pointer ${
+                isLightHeader
+                  ? 'bg-black/5 hover:bg-black/10 text-black'
+                  : 'bg-white/10 hover:bg-white/15 text-white'
+              }`}
+            >
+              {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+            </button>
 
-              <div className="relative">
-                <select
-                  value={filter}
-                  onChange={(e) => setFilter(e.target.value)}
-                  aria-label="Filter bounties"
-                  className="appearance-none bg-white text-black text-xs font-bold pl-4 pr-9 py-2 rounded-full cursor-pointer focus:outline-none shadow-sm"
-                >
-                  <option value="All">All</option>
-                  <option value="High Reward">High Reward</option>
-                  <option value="Disputed">Disputed</option>
-                </select>
-                <ChevronDown className="w-3.5 h-3.5 text-black pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3 text-xs">
-              <div className="px-4 py-1.5 rounded-full bg-white/[0.04] border border-white/10 text-zinc-300">
-                Total Locked: <strong className="text-[#E8FF2A]">{formatGNOT(totalLocked)}</strong>
-              </div>
-              <div className="px-4 py-1.5 rounded-full bg-white/[0.04] border border-white/10 text-zinc-300">
-                Paid Out: <strong className="text-emerald-400">{formatGNOT(totalPaid)}</strong>
-              </div>
-            </div>
-          </div>
-
-          {/* 3-Column Sleek Dark Card Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredBounties.map((bounty) => {
-              const bReports = state.reports.filter((r) => r.bountyID === bounty.id)
-              const hasOpenDispute = bReports.some((r) => state.disputes[r.id]?.status === 'OPEN')
-              const hasResolvedDispute = bReports.some((r) => state.disputes[r.id]?.status === 'RESOLVED')
-
-              return (
-                <article
-                  key={bounty.id}
-                  onClick={() => setSelectedBountyId(bounty.id)}
-                  className="group rounded-[24px] bg-[#0B0B0D] border border-white/15 p-3 hover:border-white/35 hover:-translate-y-1 transition duration-200 cursor-pointer shadow-xl"
-                >
-                  <BountyCardVisual theme={bounty.theme} category={bounty.category} />
-
-                  <div className="pt-5 pb-3 px-2 text-center">
-                    <h3 className="text-base font-bold text-white tracking-tight group-hover:text-[#E8FF2A] transition">
-                      {bounty.title}
-                    </h3>
-
-                    <div className="mt-2 flex items-center justify-center gap-1.5 text-xs font-semibold text-zinc-300">
-                      <span className="text-purple-400">◆</span>
-                      <span>{formatGNOT(bounty.lockedAmount)}</span>
-                      <span className="text-zinc-600">·</span>
-                      <span className="text-zinc-400">{bReports.length} report{bReports.length === 1 ? '' : 's'}</span>
-                    </div>
-
-                    <div className="mt-3 flex items-center justify-center gap-2">
-                      <span
-                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                          bounty.status === 'ACTIVE'
-                            ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25'
-                            : bounty.status === 'WITHDRAW_PENDING'
-                              ? 'bg-amber-500/15 text-amber-300 border border-amber-500/25'
-                              : 'bg-zinc-600/20 text-zinc-400 border border-zinc-600/30'
-                        }`}
-                      >
-                        {bounty.status}
-                      </span>
-                      {hasOpenDispute && (
-                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-red-500/15 text-red-300 border border-red-500/30">
-                          Disputed
-                        </span>
-                      )}
-                      {!hasOpenDispute && hasResolvedDispute && (
-                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-purple-500/15 text-purple-300 border border-purple-500/30">
-                          Judge Resolved
-                        </span>
-                      )}
+            {/* Animated Profile / Connect Dropdown */}
+            <div
+              className={`absolute right-0 top-12 w-72 rounded-2xl bg-white border border-black/10 shadow-2xl p-4 text-left text-black z-40 origin-top-right transition-all duration-200 ease-out ${
+                walletMenuOpen
+                  ? 'opacity-100 scale-100 translate-y-0 pointer-events-auto'
+                  : 'opacity-0 scale-95 -translate-y-1.5 pointer-events-none'
+              }`}
+            >
+              {connected ? (
+                <div className="space-y-3">
+                  {/* Profile Header */}
+                  <div className="flex items-center gap-3 pb-3 border-b border-zinc-100">
+                    <ProfileAvatar profile={currentProfile} address={walletAddr} size="md" />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-extrabold text-black truncate">
+                        {currentProfile?.displayName || shortenAddr(walletAddr)}
+                      </div>
+                      <div className="text-[11px] font-medium text-zinc-500 truncate">
+                        {isOwner ? 'Protocol Owner' : 'Bug Hunter'}
+                      </div>
                     </div>
                   </div>
-                </article>
-              )
-            })}
-          </div>
-        </div>
-      </section>
 
-      {/* ==================== 3. DISPUTES & HALL OF FAME (DARK MODE) ==================== */}
-      <section id="disputes" className="bg-[#060607] text-white py-12 px-6 border-t border-white/10">
-        <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-8">
-          {/* Disputes Panel */}
-          <div className="rounded-3xl bg-[#0B0B0E] border border-white/12 p-6">
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-2">
-                <Gavel className="w-4 h-4 text-purple-400" />
-                <h3 className="text-base font-bold text-white">Arbitration & Disputes</h3>
-              </div>
-              <span className="text-[11px] text-zinc-500">2-of-3 Trusted Judges</span>
-            </div>
+                  {/* Wallet Address + Copy Button */}
+                  <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-zinc-100">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                      <span className="text-[11px] font-mono text-zinc-700 truncate">
+                        {shortenAddr(walletAddr)}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleCopyWallet}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-black/10 text-[10px] font-bold text-black hover:bg-zinc-50 transition shrink-0 cursor-pointer"
+                    >
+                      {copiedAddr ? (
+                        <>
+                          <Check className="w-3 h-3 text-emerald-600" /> Copied
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3 h-3" /> Copy
+                        </>
+                      )}
+                    </button>
+                  </div>
 
-            <div className="space-y-3">
-              {Object.values(state.disputes).map((d) => {
-                const b = state.bounties.find((x) => x.id === d.bountyID)
-                return (
-                  <div
-                    key={d.reportID}
-                    onClick={() => setSelectedBountyId(d.bountyID)}
-                    className="rounded-2xl bg-white/[0.03] border border-white/10 p-4 hover:border-white/25 transition cursor-pointer"
+                  {/* Mini USD Stats */}
+                  <div className="grid grid-cols-2 gap-2 text-center">
+                    <div className="rounded-xl bg-zinc-50 border border-zinc-100 py-2 px-2">
+                      <div className="text-[9px] font-bold uppercase tracking-wider text-zinc-400">Earned</div>
+                      <div className="text-xs font-extrabold text-black mt-0.5">
+                        {formatUSD(myEarnedUsd)}
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-zinc-50 border border-zinc-100 py-2 px-2">
+                      <div className="text-[9px] font-bold uppercase tracking-wider text-zinc-400">Escrowed</div>
+                      <div className="text-xs font-extrabold text-black mt-0.5">
+                        {formatUSD(ugnotToUsd(myEscrowed, priceUsd))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Actions */}
+                  <div className="space-y-1.5 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setWalletMenuOpen(false)
+                        setProfileModal({ open: true, isFirstTime: false })
+                      }}
+                      className="w-full py-2 px-3 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-xs font-semibold text-black flex items-center gap-2 transition cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" /> Edit Profile
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate('profile')}
+                      className="w-full py-2 px-3 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-xs font-semibold text-black flex items-center gap-2 transition cursor-pointer"
+                    >
+                      <LayoutDashboard className="w-3.5 h-3.5" /> My Bounties & Activity
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDisconnect}
+                      className="w-full py-2 px-3 rounded-xl bg-red-50 hover:bg-red-100 text-xs font-semibold text-red-600 flex items-center gap-2 transition cursor-pointer"
+                    >
+                      <LogOut className="w-3.5 h-3.5" /> Disconnect
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2">
+                    Connect to Gno.land
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleConnectAdena}
+                    className="w-full py-2.5 px-4 rounded-xl bg-[#0A0A0C] text-white text-xs font-semibold hover:bg-zinc-800 transition flex items-center justify-between cursor-pointer"
                   >
-                    <div className="flex items-center justify-between gap-2 mb-1.5">
-                      <span className="text-xs font-bold text-white">
-                        {b?.title || `Bounty #${d.bountyID}`} · Report #{d.reportID}
-                      </span>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          d.status === 'RESOLVED'
-                            ? 'bg-emerald-500/15 text-emerald-300'
-                            : 'bg-red-500/15 text-red-300'
-                        }`}
-                      >
-                        {d.status}
-                      </span>
-                    </div>
-                    <p className="text-xs text-zinc-400 leading-relaxed line-clamp-2">{d.revealedText}</p>
-                    <div className="mt-2 flex items-center justify-between text-[11px] text-zinc-500">
-                      <span>Votes: {Object.keys(d.votes).length}/3</span>
-                      {d.resolvedPayout > 0 && (
-                        <span className="text-[#E8FF2A] font-semibold">
-                          Awarded {formatGNOT(d.resolvedPayout)}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-
-          {/* Hall of Fame Panel */}
-          <div id="hall-of-fame" className="rounded-3xl bg-[#0B0B0E] border border-white/12 p-6">
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-2">
-                <Trophy className="w-4 h-4 text-[#E8FF2A]" />
-                <h3 className="text-base font-bold text-white">Hall of Fame</h3>
-              </div>
-              <span className="text-[11px] text-zinc-500">On-Chain Reputation</span>
-            </div>
-
-            <div className="space-y-3">
-              {Object.entries(state.hackerEarnings).map(([addr, earned]) => (
-                <div
-                  key={addr}
-                  className="rounded-2xl bg-white/[0.03] border border-white/10 p-4 flex items-center justify-between"
-                >
-                  <div>
-                    <div className="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold">
-                      Top Bug Hunter
-                    </div>
-                    <div className="text-xs font-mono text-zinc-200 mt-0.5">{shortenAddr(addr)}</div>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-sm font-extrabold text-[#E8FF2A]">{formatGNOT(earned)}</div>
-                    <div className="text-[10px] text-zinc-500">Total Verified Earnings</div>
-                  </div>
+                    <span>Adena Wallet</span>
+                    <span className="text-[10px] text-zinc-400">
+                      {hasAdena() ? 'Detected' : 'Install'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleConnectSandbox(DEMO_ACCOUNTS.hacker)}
+                    className="w-full mt-2 py-2.5 px-4 rounded-xl bg-[#E8FF2A] text-black text-xs font-bold hover:bg-[#d7ee1a] transition flex items-center justify-between cursor-pointer"
+                  >
+                    <span>Sandbox Wallet</span>
+                    <span className="text-[10px] font-semibold">Bug Hunter</span>
+                  </button>
+                  {walletError && (
+                    <p className="mt-2.5 text-[11px] text-red-600 leading-snug">{walletError}</p>
+                  )}
+                  <p className="mt-2.5 text-[10px] text-zinc-500 leading-snug">
+                    Sign up as a Bug Hunter in seconds, or apply as a Protocol Owner with a $500 GNOT escrow.
+                  </p>
                 </div>
-              ))}
-
-              {Object.entries(state.ownerPaidOnTime).map(([addr, count]) => (
-                <div
-                  key={addr}
-                  className="rounded-2xl bg-white/[0.03] border border-white/10 p-4 flex items-center justify-between"
-                >
-                  <div>
-                    <div className="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold">
-                      Trusted Protocol Owner
-                    </div>
-                    <div className="text-xs font-mono text-zinc-200 mt-0.5">{shortenAddr(addr)}</div>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-sm font-extrabold text-emerald-400">{count} Paid On Time</div>
-                    <div className="text-[10px] text-zinc-500">Zero Rugs · Escrow Verified</div>
-                  </div>
-                </div>
-              ))}
+              )}
             </div>
           </div>
         </div>
-      </section>
 
-      {/* ==================== 4. SLEEK DARK FOOTER ==================== */}
-      <Footer onOpenDocs={() => setShowDocsModal(true)} />
+        {/* Mobile Drawer Menu */}
+        {mobileMenuOpen && (
+          <div
+            className={`md:hidden px-4 pb-5 pt-2 border-t ${
+              isLightHeader ? 'border-black/10 bg-[#f6f6f4]' : 'border-white/10 bg-[#0A0A0D]'
+            }`}
+          >
+            <div className="flex flex-col gap-1.5 text-sm font-semibold">
+              {[
+                { key: 'home', label: 'Bounties' },
+                { key: 'disputes', label: 'Disputes' },
+                { key: 'leaderboard', label: 'Leaderboard' },
+              ].map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => navigate(item.key)}
+                  className={`text-left px-3 py-2.5 rounded-xl transition cursor-pointer ${
+                    view === item.key
+                      ? isLightHeader
+                        ? 'bg-black text-white'
+                        : 'bg-white text-black'
+                      : isLightHeader
+                        ? 'text-zinc-700 hover:bg-black/5'
+                        : 'text-zinc-300 hover:bg-white/10'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={scrollToDocs}
+                className={`text-left px-3 py-2.5 rounded-xl transition cursor-pointer ${
+                  isLightHeader ? 'text-zinc-700 hover:bg-black/5' : 'text-zinc-300 hover:bg-white/10'
+                }`}
+              >
+                Docs
+              </button>
+            </div>
+          </div>
+        )}
+      </header>
+
+      {/* ==================== PAGE VIEWS ==================== */}
+      {view === 'home' && (
+        <>
+          {/* 1. HERO SECTION (LIGHT MODE) */}
+          <section className="relative bg-dot-light text-[#0A0A0C] overflow-hidden">
+            <div className="relative max-w-6xl mx-auto px-4 sm:px-6 pt-14 pb-20 sm:pt-20 sm:pb-24 md:pt-24 md:pb-28 text-center">
+              <HeroFloatingBadges />
+
+              <div className="relative z-10 max-w-xl mx-auto">
+                <h1 className="text-4xl sm:text-5xl md:text-[58px] font-extrabold tracking-[-0.035em] leading-[1.06] text-[#0A0A0C]">
+                  Trustless Bug
+                  <br />
+                  Hunter Escrow
+                </h1>
+
+                <p className="mt-4 sm:mt-5 text-sm md:text-[15px] text-zinc-500 max-w-md mx-auto leading-relaxed">
+                  On-chain security escrow for Gno.land protocols. Disclose vulnerabilities privately, get paid on time, and stay protected against rugs.
+                </p>
+
+                <div className="mt-7 sm:mt-8 flex flex-wrap items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => document.getElementById('bounties')?.scrollIntoView({ behavior: 'smooth' })}
+                    className="px-7 py-3 rounded-full bg-[#0A0A0C] text-white text-xs font-bold tracking-wide hover:bg-zinc-800 hover:scale-[1.02] transition shadow-md cursor-pointer"
+                  >
+                    View Bounties
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate('leaderboard')}
+                    className="px-5 py-3 rounded-full bg-white/90 border border-black/12 text-black text-xs font-semibold hover:bg-white transition cursor-pointer"
+                  >
+                    View Leaderboard
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* 2. ACTIVE BOUNTIES SECTION (DARK MODE â€” LANDSCAPE CARDS WITH $ USD VALUES) */}
+          <section id="bounties" className="bg-dot-dark text-white py-14 md:py-18 px-4 sm:px-6 border-t border-white/10">
+            <div className="max-w-6xl mx-auto">
+              {/* Header Row */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+                <div className="flex flex-wrap items-center gap-3.5">
+                  <h2 className="text-xl md:text-2xl font-bold tracking-tight text-white">
+                    Active Bounties
+                  </h2>
+
+                  <div ref={filterMenuRef} className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setFilterMenuOpen((v) => !v)}
+                      className="inline-flex items-center gap-2 bg-white text-black text-xs font-bold pl-4 pr-3 py-1.5 rounded-full cursor-pointer shadow-sm hover:bg-zinc-100 transition"
+                    >
+                      <span>{filter === 'All' ? 'All Bounties' : filter}</span>
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 text-black transition-transform duration-200 ${
+                          filterMenuOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+                    <div
+                      className={`absolute left-0 top-10 w-52 rounded-2xl bg-[#111115] border border-white/15 shadow-2xl p-1.5 z-30 origin-top-left transition-all duration-150 ease-out ${
+                        filterMenuOpen
+                          ? 'opacity-100 scale-100 translate-y-0 pointer-events-auto'
+                          : 'opacity-0 scale-95 -translate-y-1 pointer-events-none'
+                      }`}
+                    >
+                      {[
+                        { value: 'All', label: 'All Bounties' },
+                        { value: 'Highest Pool', label: 'Highest Pool' },
+                        { value: 'Newest', label: 'Newest' },
+                        { value: 'DEX & DeFi', label: 'DEX & DeFi' },
+                        { value: 'DAOs & Governance', label: 'DAOs & Governance' },
+                        { value: 'Bridges & Infra', label: 'Bridges & Infra' },
+                        { value: 'Recently Paid', label: 'Recently Paid' },
+                      ].map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => {
+                            setFilter(opt.value)
+                            setFilterMenuOpen(false)
+                          }}
+                          className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                            filter === opt.value
+                              ? 'bg-white text-black'
+                              : 'text-zinc-300 hover:bg-white/10 hover:text-white'
+                          }`}
+                        >
+                          <span>{opt.label}</span>
+                          {filter === opt.value && <Check className="w-3.5 h-3.5" />}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5 text-xs">
+                  <div className="px-3.5 py-1.5 rounded-full bg-white/[0.04] border border-white/10 text-zinc-300">
+                    Locked: <strong className="text-[#E8FF2A]">{formatUSD(ugnotToUsd(totalLocked, priceUsd))}</strong>
+                    <span className="text-zinc-500 ml-1.5 font-mono text-[10px]">({formatGNOT(totalLocked)})</span>
+                  </div>
+                  <div className="px-3.5 py-1.5 rounded-full bg-white/[0.04] border border-white/10 text-zinc-300">
+                    Paid Out: <strong className="text-emerald-400">{formatUSD(totalPaidUsd)}</strong>
+                  </div>
+                </div>
+              </div>
+
+              {/* 3-Column Sleek Landscape Card Grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                {filteredBounties.map((bounty) => {
+                  const bReports = state.reports.filter((r) => r.bountyID === bounty.id)
+                  const hasOpenDispute = bReports.some((r) => state.disputes[r.id]?.status === 'OPEN')
+                  const hasResolvedDispute = bReports.some((r) => state.disputes[r.id]?.status === 'RESOLVED')
+
+                  return (
+                    <article
+                      key={bounty.id}
+                      onClick={() => setSelectedBountyId(bounty.id)}
+                      className="group rounded-[20px] bg-[#0B0B0D] border border-white/14 p-2.5 hover:border-white/35 hover:-translate-y-1 transition duration-200 cursor-pointer shadow-xl flex flex-col"
+                    >
+                      <BountyCardVisual
+                        theme={bounty.theme}
+                        category={bounty.category}
+                        logoUrl={bounty.logoUrl}
+                      />
+
+                      <div className="pt-3.5 pb-2 px-2 flex flex-col gap-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="text-[15px] font-bold text-white tracking-tight leading-snug group-hover:text-[#E8FF2A] transition line-clamp-1">
+                            {bounty.title}
+                          </h3>
+                          <span
+                            className={`shrink-0 px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider ${
+                              bounty.status === 'ACTIVE'
+                                ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25'
+                                : bounty.status === 'WITHDRAW_PENDING'
+                                  ? 'bg-amber-500/15 text-amber-300 border border-amber-500/25'
+                                  : 'bg-zinc-600/20 text-zinc-400 border border-zinc-600/30'
+                            }`}
+                          >
+                            {bounty.status}
+                          </span>
+                        </div>
+
+                        <div className="flex items-end justify-between gap-2 pt-2.5 border-t border-white/10">
+                          <div>
+                            <div className="text-[9px] font-bold uppercase tracking-widest text-zinc-500">
+                              Bounty Pool
+                            </div>
+                            <div className="flex items-baseline gap-2 mt-0.5">
+                              <span className="text-xl font-extrabold tracking-tight text-[#E8FF2A] leading-none">
+                                {formatUSD(ugnotToUsd(bounty.lockedAmount, priceUsd))}
+                              </span>
+                              <span className="text-[11px] font-mono text-zinc-400">
+                                ({formatGNOT(bounty.lockedAmount)})
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-col items-end gap-1">
+                            {hasOpenDispute && (
+                              <span className="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase bg-red-500/15 text-red-300">
+                                Disputed
+                              </span>
+                            )}
+                            {!hasOpenDispute && hasResolvedDispute && (
+                              <span className="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase bg-purple-500/15 text-purple-300">
+                                Resolved
+                              </span>
+                            )}
+                            <span className="text-[11px] text-zinc-400">
+                              {bReports.length} report{bReports.length === 1 ? '' : 's'}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </article>
+                  )
+                })}
+              </div>
+            </div>
+          </section>
+
+          {/* 3. ON-PAGE DOCUMENTATION SECTION (scroll target for "Docs") */}
+          <section id="docs" className="bg-[#060607] text-white py-16 px-4 sm:px-6 border-t border-white/10">
+            <div className="max-w-6xl mx-auto">
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
+                <div>
+                  <span className="text-[11px] font-bold uppercase tracking-widest text-[#E8FF2A]">
+                    Protocol Documentation
+                  </span>
+                  <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white mt-1">
+                    How Vespar Protects Both Sides
+                  </h2>
+                </div>
+                <a
+                  href={GNOWEB_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white/[0.06] hover:bg-white/12 border border-white/12 text-xs font-semibold text-zinc-200 transition self-start sm:self-auto"
+                >
+                  Inspect {REALM_PATH} <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {[
+                  {
+                    step: '01',
+                    title: '7-Day Anti-Rug Escrow',
+                    icon: Lock,
+                    accent: 'text-[#E8FF2A]',
+                    body: 'Protocols lock at least $500 in native GNOT inside r/vespar (2.5% flat platform fee). Withdrawals require a 7-day countdown and freeze automatically if any dispute is open.',
+                  },
+                  {
+                    step: '02',
+                    title: 'Private SHA-256 Proof',
+                    icon: Hash,
+                    accent: 'text-cyan-300',
+                    body: 'Researchers hash sha256(reportText + salt) locally in the browser and anchor an immutable timestamped commitment on-chain via SubmitHash without exposing the vulnerability.',
+                  },
+                  {
+                    step: '03',
+                    title: 'Honest Instant Payout',
+                    icon: ShieldCheck,
+                    accent: 'text-emerald-400',
+                    body: 'When a protocol verifies the finding, ApproveAndPay releases GNOT straight from escrow to the researcher and increments the protocolâ€™s on-chain Paid On Time score.',
+                  },
+                  {
+                    step: '04',
+                    title: '2-of-3 Judge Arbitration',
+                    icon: Gavel,
+                    accent: 'text-purple-300',
+                    body: 'If ghosted, the researcher calls RevealAndDispute with their preimage. The realm verifies the SHA-256 hash and 2-of-3 approving judge votes automatically pay out from escrow.',
+                  },
+                ].map((item) => {
+                  const Icon = item.icon
+                  return (
+                    <div
+                      key={item.step}
+                      className="rounded-2xl bg-[#0C0C0F] border border-white/10 p-5 flex flex-col gap-3"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-mono font-bold text-zinc-500">{item.step}</span>
+                        <Icon className={`w-4 h-4 ${item.accent}`} />
+                      </div>
+                      <h3 className="text-sm font-bold text-white">{item.title}</h3>
+                      <p className="text-xs text-zinc-400 leading-relaxed">{item.body}</p>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          </section>
+        </>
+      )}
+
+      {view === 'leaderboard' && (
+        <LeaderboardView
+          state={state}
+          gnotPrice={gnotPrice}
+          onBack={() => navigate('home')}
+          onSelectBounty={(id) => setSelectedBountyId(id)}
+        />
+      )}
+
+      {view === 'disputes' && (
+        <DisputesView
+          state={state}
+          onBack={() => navigate('home')}
+          onSelectBounty={(id) => setSelectedBountyId(id)}
+        />
+      )}
+
+      {view === 'profile' && (
+        <ProfilePage
+          connected={connected}
+          walletMode={walletMode}
+          walletAddr={walletAddr}
+          profileVersion={profileVersion}
+          gnotPrice={gnotPrice}
+          state={state}
+          onBack={() => navigate('home')}
+          onConnectAdena={handleConnectAdena}
+          onConnectSandbox={() => handleConnectSandbox(DEMO_ACCOUNTS.hacker)}
+          onSwitchSandboxAccount={(addr) => handleConnectSandbox(addr)}
+          onDisconnect={handleDisconnect}
+          onSelectBounty={(id) => setSelectedBountyId(id)}
+          onOpenCreateBounty={() => setCreateModal({ open: true, isProtocolApplication: false })}
+          onApplyProtocolOwner={openProtocolOwnerApplication}
+          onOpenEditProfile={() => setProfileModal({ open: true, isFirstTime: false })}
+        />
+      )}
+
+      {/* ==================== CLEAN DARK FOOTER ==================== */}
+      <Footer
+        onNavigate={navigate}
+        onOpenDocs={scrollToDocs}
+        onOpenCreate={() => setCreateModal({ open: true, isProtocolApplication: !isOwner })}
+      />
 
       {/* ==================== MODALS ==================== */}
-      {showCreateModal && (
+      {profileModal.open && (connected || pendingAuth) && (
+        <ProfileSetupModal
+          isFirstTime={profileModal.isFirstTime}
+          address={pendingAuth?.addr || walletAddr}
+          initialProfile={pendingAuth ? null : currentProfile}
+          onSave={handleSaveProfileModal}
+          onClose={handleCloseProfileModal}
+          onApplyProtocolOwner={openProtocolOwnerApplication}
+        />
+      )}
+
+      {createModal.open && (
         <CreateBountyModal
-          walletMode={walletMode}
-          onClose={() => setShowCreateModal(false)}
+          isProtocolApplication={createModal.isProtocolApplication}
+          gnotPrice={gnotPrice}
+          walletMode={connected ? walletMode : pendingAuth?.mode || 'demo'}
+          onClose={() => {
+            if (!connected && pendingAuth) setPendingAuth(null)
+            setCreateModal({ open: false, isProtocolApplication: false })
+          }}
           onCreate={handleCreateBounty}
         />
       )}
@@ -751,7 +1266,7 @@ export default function App() {
           reports={state.reports.filter((r) => r.bountyID === selectedBounty.id)}
           disputes={state.disputes}
           ownerPaidCount={state.ownerPaidOnTime[selectedBounty.owner] || 0}
-          walletMode={walletMode}
+          walletMode={connected ? walletMode : 'demo'}
           onClose={() => setSelectedBountyId(null)}
           onSubmitHash={handleSubmitHash}
           onApproveAndPay={handleApproveAndPay}
@@ -761,40 +1276,6 @@ export default function App() {
           onExecuteWithdraw={handleExecuteWithdraw}
           onSimFastForward={handleSimFastForward}
         />
-      )}
-
-      {showDocsModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <div className="relative w-full max-w-lg rounded-3xl bg-[#0D0D10] border border-white/15 p-6 md:p-7 shadow-2xl">
-            <button
-              type="button"
-              onClick={() => setShowDocsModal(false)}
-              className="absolute top-5 right-5 w-8 h-8 rounded-full bg-white/5 hover:bg-white/15 flex items-center justify-center text-zinc-400 hover:text-white cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-            <div className="flex items-center gap-2 mb-3">
-              <Shield className="w-5 h-5 text-[#E8FF2A]" />
-              <h3 className="text-lg font-bold text-white">How Parley Works</h3>
-            </div>
-            <ol className="space-y-3 text-xs text-zinc-300 list-decimal pl-4 leading-relaxed">
-              <li>
-                <strong className="text-white">CreateBounty:</strong> Protocols lock native GNOT directly inside{' '}
-                <code className="text-[#E8FF2A]">{REALM_PATH}</code> with a mandatory 7-day anti-rug withdrawal timelock.
-              </li>
-              <li>
-                <strong className="text-white">SubmitHash:</strong> Bug hunters hash{' '}
-                <code className="text-zinc-200">sha256(reportText + salt)</code> in their browser and lock the timestamped proof on-chain without exposing the exploit.
-              </li>
-              <li>
-                <strong className="text-white">ApproveAndPay:</strong> Honest owners pay the hacker directly from escrow and earn on-chain &quot;Paid On Time&quot; reputation.
-              </li>
-              <li>
-                <strong className="text-white">RevealAndDispute + JudgeVote:</strong> If ghosted, the hacker reveals the text + salt; the realm verifies the hash and 2-of-3 trusted judges can trigger automatic payout from escrow.
-              </li>
-            </ol>
-          </div>
-        </div>
       )}
     </div>
   )

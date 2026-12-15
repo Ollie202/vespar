@@ -1,3 +1,0 @@
-# Update module path to "gno.land/r/<your_namespace>/parley" before deploying to Onyx Testnet / Mainnet.
-module = "gno.land/r/parley"
-gno = "0.9"

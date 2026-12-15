@@ -1,4 +1,4 @@
-package parley
+package vespar
 
 import (
 	"chain"
@@ -14,9 +14,9 @@ import (
 var (
 	admin  address
 	judges = [JudgeCount]address{
-		address("g1judge1parley0000000000000000000000000001"),
-		address("g1judge2parley0000000000000000000000000002"),
-		address("g1judge3parley0000000000000000000000000003"),
+		address("g1judge1Vespar0000000000000000000000000001"),
+		address("g1judge2Vespar0000000000000000000000000002"),
+		address("g1judge3Vespar0000000000000000000000000003"),
 	}
 
 	nextBountyID    uint64 = 1

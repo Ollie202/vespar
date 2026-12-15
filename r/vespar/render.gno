@@ -1,4 +1,4 @@
-package parley
+package vespar
 
 import (
 	"strconv"
@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// Render serves the gnoweb Markdown UI for Parley.
+// Render serves the gnoweb Markdown UI for Vespar.
 //   - ""            -> Overview, resolved payout stats, and active bounties list
 //   - "bounty/<id>" -> Single bounty rules, withdrawal countdown, and reports table
 func Render(path string) string {
@@ -15,7 +15,7 @@ func Render(path string) string {
 		idStr := strings.TrimPrefix(path, "bounty/")
 		id, err := strconv.ParseUint(idStr, 10, 64)
 		if err != nil {
-			return "# Parley — Invalid Bounty ID\n\n[← Back to all bounties](/r/parley)\n"
+			return "# Vespar â€” Invalid Bounty ID\n\n[â† Back to all bounties](/r/vespar)\n"
 		}
 		return renderBountyDetail(id)
 	}
@@ -32,7 +32,7 @@ func renderHome() string {
 		}
 	}
 
-	sb.WriteString("# Parley — Bug Hunter Escrow\n\n")
+	sb.WriteString("# Vespar â€” Bug Hunter Escrow\n\n")
 	sb.WriteString("Trustless commit-reveal bug bounty escrow with 7-day anti-rug timelock and 2-of-3 judge arbitration on Gno.land.\n\n")
 
 	sb.WriteString("## Protocol Summary\n\n")
@@ -56,7 +56,7 @@ func renderHome() string {
 		reportCount := strconv.Itoa(len(reportsByBounty[b.ID]))
 		paidCount := strconv.FormatUint(ownerPaidOnTime[b.Owner], 10)
 		sb.WriteString("| #" + idStr +
-			" | [" + escapeCell(b.Title) + "](/r/parley:bounty/" + idStr + ")" +
+			" | [" + escapeCell(b.Title) + "](/r/vespar:bounty/" + idStr + ")" +
 			" | **" + formatGNOT(b.LockedAmount) + "**" +
 			" | `" + string(b.Status) + "`" +
 			" | " + escapeCell(b.SeverityTiers) +
@@ -70,14 +70,14 @@ func renderHome() string {
 func renderBountyDetail(id uint64) string {
 	b, exists := bountyByID[id]
 	if !exists {
-		return "# Parley — Bounty Not Found\n\nNo bounty exists with ID #" + strconv.FormatUint(id, 10) + ".\n\n[← Back to all bounties](/r/parley)\n"
+		return "# Vespar â€” Bounty Not Found\n\nNo bounty exists with ID #" + strconv.FormatUint(id, 10) + ".\n\n[â† Back to all bounties](/r/vespar)\n"
 	}
 
 	var sb strings.Builder
 	idStr := strconv.FormatUint(b.ID, 10)
 
 	sb.WriteString("# Bounty #" + idStr + ": " + b.Title + "\n\n")
-	sb.WriteString("[← Back to all bounties](/r/parley)\n\n")
+	sb.WriteString("[â† Back to all bounties](/r/vespar)\n\n")
 	sb.WriteString("- **Status:** `" + string(b.Status) + "`\n")
 	sb.WriteString("- **Locked Escrow:** **" + formatGNOT(b.LockedAmount) + "** (`" + strconv.FormatInt(b.LockedAmount, 10) + "ugnot`)\n")
 	sb.WriteString("- **Owner:** `" + b.Owner.String() + "` (Paid On Time: **" + strconv.FormatUint(ownerPaidOnTime[b.Owner], 10) + "**)\n")
@@ -129,11 +129,11 @@ func formatWithdrawStatus(b *Bounty) string {
 			return "Blocked by active dispute (funds frozen until judge resolution)"
 		}
 		if remaining <= 0 {
-			return "7-day timelock elapsed — ready for `ExecuteWithdraw`"
+			return "7-day timelock elapsed â€” ready for `ExecuteWithdraw`"
 		}
 		days := remaining / (24 * 60 * 60)
 		hours := (remaining % (24 * 60 * 60)) / (60 * 60)
-		return "Withdrawal pending — **" + strconv.FormatInt(days, 10) + "d " + strconv.FormatInt(hours, 10) + "h** remaining"
+		return "Withdrawal pending â€” **" + strconv.FormatInt(days, 10) + "d " + strconv.FormatInt(hours, 10) + "h** remaining"
 	default:
 		return string(b.Status)
 	}

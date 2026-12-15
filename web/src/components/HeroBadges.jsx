@@ -1,11 +1,11 @@
 import React from 'react'
 
-export function ParleyLogoIcon({ size = 'md' }) {
+export function VesparLogoIcon({ size = 'md' }) {
   const dim = size === 'sm' ? 'w-7 h-7 rounded-lg' : 'w-8 h-8 rounded-[10px]'
   return (
     <img
       src="/logo.png"
-      alt="Parley logo"
+      alt="Vespar logo"
       className={`${dim} object-cover bg-black border border-black/15 shadow-xs shrink-0`}
     />
   )

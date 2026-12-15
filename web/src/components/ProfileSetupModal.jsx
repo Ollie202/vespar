@@ -1,0 +1,319 @@
+import React, { useRef, useState } from 'react'
+import {
+  ArrowRight,
+  Building2,
+  Camera,
+  Github,
+  Globe,
+  Pencil,
+  Trash2,
+  UserPlus,
+  X,
+} from 'lucide-react'
+import { shortenAddr } from '../lib/vesparClient'
+
+function XIcon({ className = 'w-3.5 h-3.5' }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden="true">
+      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+    </svg>
+  )
+}
+
+export function ProfileAvatar({ profile, address, size = 'sm' }) {
+  const dims =
+    size === 'lg'
+      ? 'w-16 h-16 rounded-2xl text-lg'
+      : size === 'md'
+        ? 'w-10 h-10 rounded-xl text-xs'
+        : 'w-6 h-6 rounded-full text-[10px]'
+
+  const imgSrc = profile?.avatarDataUrl || profile?.companyLogoUrl
+  if (imgSrc) {
+    return (
+      <img
+        src={imgSrc}
+        alt={profile?.displayName || 'Profile'}
+        className={`${dims} object-cover shrink-0 border border-white/15 bg-black`}
+      />
+    )
+  }
+
+  const initials = (profile?.displayName || address?.slice(2, 4) || 'P')
+    .trim()
+    .split(/\s+/)
+    .map((w) => w[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase()
+
+  return (
+    <div
+      className={`${dims} bg-[#18181B] text-white border border-white/15 font-bold flex items-center justify-center shrink-0 select-none`}
+    >
+      {initials}
+    </div>
+  )
+}
+
+export function ProfileSetupModal({
+  isFirstTime = false,
+  address,
+  initialProfile,
+  onSave,
+  onClose,
+  onApplyProtocolOwner,
+}) {
+  const [displayName, setDisplayName] = useState(
+    isFirstTime ? '' : initialProfile?.displayName || ''
+  )
+  const [bio, setBio] = useState(isFirstTime ? '' : initialProfile?.bio || '')
+  const [portfolioUrl, setPortfolioUrl] = useState(
+    isFirstTime ? '' : initialProfile?.portfolioUrl || ''
+  )
+  const [github, setGithub] = useState(isFirstTime ? '' : initialProfile?.github || '')
+  const [xHandle, setXHandle] = useState(isFirstTime ? '' : initialProfile?.xHandle || '')
+  const [avatarDataUrl, setAvatarDataUrl] = useState(
+    isFirstTime ? '' : initialProfile?.avatarDataUrl || ''
+  )
+  const [error, setError] = useState('')
+  const fileRef = useRef(null)
+
+  const handleFileChange = (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    if (file.size > 2 * 1024 * 1024) {
+      setError('Image must be smaller than 2 MB.')
+      return
+    }
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setAvatarDataUrl(reader.result)
+        setError('')
+      }
+    }
+    reader.readAsDataURL(file)
+  }
+
+  const handleSubmit = (e) => {
+    e.preventDefault()
+    const trimmed = displayName.trim()
+    if (!trimmed) {
+      setError('Please enter a display name.')
+      return
+    }
+
+    const cleanHandle = '@' + trimmed.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 16)
+    const cleanUrl = portfolioUrl.trim()
+      ? portfolioUrl.trim().startsWith('http')
+        ? portfolioUrl.trim()
+        : `https://${portfolioUrl.trim()}`
+      : ''
+    const cleanGithub = github
+      .trim()
+      .replace(/^@/, '')
+      .replace(/^https?:\/\/(www\.)?github\.com\//i, '')
+      .split('/')[0]
+    const cleanXRaw = xHandle
+      .trim()
+      .replace(/^@/, '')
+      .replace(/^https?:\/\/(www\.)?(x|twitter)\.com\//i, '')
+      .split('/')[0]
+    const cleanX = cleanXRaw ? `@${cleanXRaw}` : ''
+
+    onSave({
+      ...initialProfile,
+      displayName: trimmed,
+      handle: cleanHandle,
+      role: isFirstTime ? 'hunter' : initialProfile?.role || 'hunter',
+      bio: bio.trim(),
+      portfolioUrl: isFirstTime ? '' : cleanUrl,
+      github: isFirstTime ? '' : cleanGithub,
+      githubConnected: !isFirstTime && Boolean(cleanGithub),
+      xHandle: isFirstTime ? '' : cleanX,
+      xConnected: !isFirstTime && Boolean(cleanX),
+      avatarDataUrl,
+    })
+  }
+
+  const previewProfile = {
+    displayName: displayName || 'Vespar',
+    avatarDataUrl,
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
+      <div className="relative w-full max-w-md rounded-3xl bg-[#0D0D10] border border-white/15 p-6 md:p-7 shadow-2xl text-white my-auto">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close modal"
+          className="absolute top-5 right-5 w-8 h-8 rounded-full bg-white/5 hover:bg-white/15 flex items-center justify-center text-zinc-400 hover:text-white transition cursor-pointer"
+        >
+          <X className="w-4 h-4" />
+        </button>
+
+        <div className="flex items-center gap-2.5 mb-1 pr-8">
+          <div className="w-7 h-7 rounded-lg bg-white/10 text-white flex items-center justify-center">
+            {isFirstTime ? <UserPlus className="w-4 h-4" /> : <Pencil className="w-3.5 h-3.5" />}
+          </div>
+          <h2 className="text-xl font-extrabold tracking-tight">
+            {isFirstTime ? 'Create Bug Hunter Profile' : 'Edit Profile'}
+          </h2>
+        </div>
+        <p className="text-xs text-zinc-400 mb-5">
+          {isFirstTime
+            ? `Set up your name and photo for ${shortenAddr(address)}. You can add links anytime in Edit Profile.`
+            : `Updating profile for ${shortenAddr(address)}`}
+        </p>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {/* Profile Picture Upload */}
+          <div className="flex items-center gap-4 p-3.5 rounded-2xl bg-white/[0.03] border border-white/10">
+            <ProfileAvatar profile={previewProfile} address={address} size="lg" />
+            <div className="flex-1 min-w-0">
+              <div className="text-xs font-bold text-white">Profile Picture</div>
+              <p className="text-[11px] text-zinc-500 mt-0.5">PNG or JPG, max 2 MB.</p>
+              <div className="flex flex-wrap items-center gap-2 mt-2">
+                <button
+                  type="button"
+                  onClick={() => fileRef.current?.click()}
+                  className="px-3 py-1.5 rounded-full bg-white text-black text-[11px] font-bold hover:bg-zinc-200 transition inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Camera className="w-3 h-3" /> Upload Photo
+                </button>
+                {avatarDataUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setAvatarDataUrl('')}
+                    className="px-3 py-1.5 rounded-full bg-white/10 text-zinc-300 text-[11px] font-semibold hover:bg-red-500/20 hover:text-red-300 transition inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Trash2 className="w-3 h-3" /> Remove
+                  </button>
+                )}
+              </div>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                onChange={handleFileChange}
+                className="hidden"
+              />
+            </div>
+          </div>
+
+          {/* Display Name */}
+          <div>
+            <label className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">
+              Display Name *
+            </label>
+            <input
+              type="text"
+              autoFocus
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              placeholder="e.g. 0xKestrel"
+              className="w-full h-11 px-4 rounded-xl bg-white/[0.04] border border-white/15 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#E8FF2A]"
+            />
+          </div>
+
+          {/* Bio */}
+          <div>
+            <label className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">
+              Bio (Optional)
+            </label>
+            <input
+              type="text"
+              value={bio}
+              onChange={(e) => setBio(e.target.value)}
+              placeholder="Security researcher on Gno.land"
+              className="w-full h-10 px-4 rounded-xl bg-white/[0.04] border border-white/15 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#E8FF2A]"
+            />
+          </div>
+
+          {/* Links â€” shown only inside Edit Profile, clean copy/paste inputs */}
+          {!isFirstTime && (
+            <div className="space-y-3 pt-1">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                Links (Optional)
+              </div>
+
+              <div className="relative">
+                <Globe className="w-3.5 h-3.5 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={portfolioUrl}
+                  onChange={(e) => setPortfolioUrl(e.target.value)}
+                  placeholder="Portfolio website (https://...)"
+                  className="w-full h-10 pl-9 pr-4 rounded-xl bg-white/[0.04] border border-white/15 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#E8FF2A]"
+                />
+              </div>
+
+              <div className="relative">
+                <Github className="w-3.5 h-3.5 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={github}
+                  onChange={(e) => setGithub(e.target.value)}
+                  placeholder="GitHub username or link"
+                  className="w-full h-10 pl-9 pr-4 rounded-xl bg-white/[0.04] border border-white/15 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#E8FF2A]"
+                />
+              </div>
+
+              <div className="relative">
+                <XIcon className="w-3 h-3 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={xHandle}
+                  onChange={(e) => setXHandle(e.target.value)}
+                  placeholder="X handle or profile link (@handle)"
+                  className="w-full h-10 pl-9 pr-4 rounded-xl bg-white/[0.04] border border-white/15 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#E8FF2A]"
+                />
+              </div>
+            </div>
+          )}
+
+          {error && (
+            <div className="p-2.5 rounded-xl bg-red-500/15 border border-red-500/30 text-xs text-red-300">
+              {error}
+            </div>
+          )}
+
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2.5 rounded-full bg-white/5 hover:bg-white/10 text-xs font-semibold text-zinc-300 transition cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="px-6 py-2.5 rounded-full bg-[#E8FF2A] text-black text-xs font-bold hover:bg-[#d7ee1a] transition cursor-pointer"
+            >
+              {isFirstTime ? 'Sign Up as Bug Hunter' : 'Save Changes'}
+            </button>
+          </div>
+        </form>
+
+        {/* Apply as Protocol Owner CTA underneath */}
+        {onApplyProtocolOwner && initialProfile?.role !== 'owner' && (
+          <div className="mt-5 pt-4 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs text-zinc-400">
+              <Building2 className="w-4 h-4 text-zinc-300 shrink-0" />
+              <span>Running a protocol on Gno.land?</span>
+            </div>
+            <button
+              type="button"
+              onClick={onApplyProtocolOwner}
+              className="inline-flex items-center gap-1 text-xs font-bold text-white hover:text-[#E8FF2A] transition cursor-pointer"
+            >
+              Apply as a Protocol Owner <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

@@ -1,4 +1,4 @@
-package parley
+package vespar
 
 // Native GNOT denomination constants (1 GNOT = 1,000,000 ugnot).
 const (

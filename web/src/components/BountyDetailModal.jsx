@@ -18,7 +18,7 @@ import {
   sha256Hex,
   shortenAddr,
   shortenHash,
-} from '../lib/parleyClient'
+} from '../lib/vesparClient'
 
 export function BountyDetailModal({
   bounty,
@@ -40,7 +40,7 @@ export function BountyDetailModal({
 
   // Submit Secret Proof state
   const [secretText, setSecretText] = useState('')
-  const [secretSalt, setSecretSalt] = useState('parley-salt-2026')
+  const [secretSalt, setSecretSalt] = useState('vespar-salt-2026')
   const [computedHash, setComputedHash] = useState('')
 
   // Approve & Pay state
@@ -184,7 +184,7 @@ export function BountyDetailModal({
                     ? 'Frozen by active dispute'
                     : withdrawRemaining > 0
                       ? `${Math.floor(withdrawRemaining / 86400)}d ${Math.floor((withdrawRemaining % 86400) / 3600)}h left`
-                      : '7d elapsed — ready to withdraw'}
+                      : '7d elapsed â€” ready to withdraw'}
             </div>
             {bounty.status !== 'CLOSED' && (
               <div className="flex flex-wrap gap-1.5 mt-2">
@@ -285,7 +285,7 @@ export function BountyDetailModal({
                           </span>
                         </td>
                         <td className="py-2.5 px-3 font-semibold text-white">
-                          {r.paidAmount > 0 ? formatGNOT(r.paidAmount) : '—'}
+                          {r.paidAmount > 0 ? formatGNOT(r.paidAmount) : 'â€”'}
                         </td>
                         <td className="py-2.5 px-3 text-zinc-300 max-w-[220px]">
                           {r.revealedText ? (
@@ -463,7 +463,7 @@ export function BountyDetailModal({
                   >
                     {committedReports.map((r) => (
                       <option key={r.id} value={r.id}>
-                        Report #{r.id} — {shortenHash(r.commitHash)}
+                        Report #{r.id} â€” {shortenHash(r.commitHash)}
                       </option>
                     ))}
                   </select>
