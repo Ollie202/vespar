@@ -1,8 +1,8 @@
 FROM node:22-slim
 
 WORKDIR /app/web
-COPY web/package.json ./
-RUN npm install
+COPY web/package.json web/package-lock.json ./
+RUN npm install --fetch-retries=5 --fetch-retry-mintimeout=2000
 COPY web/ ./
 
 ARG VITE_SUPABASE_URL
