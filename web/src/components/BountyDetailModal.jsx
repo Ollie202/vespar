@@ -375,7 +375,9 @@ export function BountyDetailModal({
                         <div className={`text-lg font-extrabold ${tier.valueText}`}>
                           {tier.amount}
                         </div>
-                        <div className="text-[10px] text-zinc-500 mt-1">Escrow cap</div>
+                        <div className="text-[10px] text-zinc-400 font-medium mt-1">
+                          {tier.slotsLabel || 'Per valid finding'}
+                        </div>
                       </div>
                     </div>
                   ))}

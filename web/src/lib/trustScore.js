@@ -131,8 +131,9 @@ const TIER_STYLES = {
 }
 
 /**
- * Parses a severityTiers string (e.g. "Critical: $1,250 | High: $500 | Medium: $250 | Low: $100")
- * into color-coded threat-level reward cards.
+ * Parses a severityTiers string (e.g.
+ * "Critical: $10,000 (4 slots) | High: $2,500 (12 slots) | Medium: $500 (40 slots) | Low: $100 (100 slots)")
+ * into color-coded threat-level reward cards with per-bug payout + multi-winner capacity.
  */
 export function parseSeverityTiers(tiersStr = '') {
   if (!tiersStr || typeof tiersStr !== 'string') return []
@@ -146,8 +147,18 @@ export function parseSeverityTiers(tiersStr = '') {
     const colonIdx = part.indexOf(':')
     if (colonIdx === -1) continue
     const rawLevel = part.slice(0, colonIdx).trim()
-    const amount = part.slice(colonIdx + 1).trim()
-    if (!rawLevel || !amount) continue
+    const rawVal = part.slice(colonIdx + 1).trim()
+    if (!rawLevel || !rawVal) continue
+
+    const slotMatch = rawVal.match(/\(([^)]+)\)/)
+    const amount = rawVal.replace(/\s*\([^)]+\)\s*/, '').trim()
+    let slotsLabel = 'Per valid finding'
+    if (slotMatch && slotMatch[1]) {
+      const inner = slotMatch[1].trim()
+      const numMatch = inner.match(/^(\d+)\s*slots?$/i)
+      slotsLabel = numMatch ? `Up to ${numMatch[1]} payouts` : inner
+    }
+
     const key = rawLevel.toLowerCase()
     const style = TIER_STYLES[key] || {
       label: rawLevel,
@@ -159,6 +170,7 @@ export function parseSeverityTiers(tiersStr = '') {
     parsed.push({
       level: style.label,
       amount,
+      slotsLabel,
       ...style,
     })
   }

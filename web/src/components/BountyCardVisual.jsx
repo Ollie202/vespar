@@ -22,15 +22,20 @@ export function BountyCardVisual({ theme = 'orange', category = 'Protocol', logo
         <div
           className="absolute inset-0 opacity-20"
           style={{
-            backgroundImage: 'radial-gradient(rgba(255,255,255,0.6) 1px, transparent 1px)',
+            backgroundImage: 'radial-gradient(rgba(255,255,255,0.65) 1px, transparent 1px)',
             backgroundSize: '18px 18px',
           }}
         />
-        <div className="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-black/35 backdrop-blur-sm text-[10px] font-bold uppercase tracking-wider text-white border border-white/20">
+        <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/15 to-transparent" />
+        <div className="absolute top-3 left-3 z-10 px-2.5 py-0.5 rounded-full bg-black/50 backdrop-blur-md text-[10px] font-bold uppercase tracking-wider text-white border border-white/20">
           {category}
         </div>
-        <div className="relative z-10 w-24 h-24 rounded-2xl bg-black/45 backdrop-blur-md border border-white/25 p-3 flex items-center justify-center shadow-2xl">
-          <img src={logoUrl} alt="Protocol logo" className="w-full h-full object-contain rounded-lg" />
+        <div className="relative z-10 w-24 h-24 rounded-2xl overflow-hidden bg-black/80 border border-white/25 shadow-[0_14px_32px_rgba(0,0,0,0.55)] group-hover:scale-105 transition duration-300">
+          <img
+            src={logoUrl}
+            alt="Protocol logo"
+            className="w-full h-full object-cover"
+          />
         </div>
       </div>
     )
