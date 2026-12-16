@@ -140,6 +140,15 @@ export default function App() {
 
   const navigate = (nextView) => {
     setView(nextView)
+    if (nextView !== 'bounty') setSelectedBountyId(null)
+    setMobileMenuOpen(false)
+    setWalletMenuOpen(false)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const openBountyPage = (id) => {
+    setSelectedBountyId(id)
+    setView('bounty')
     setMobileMenuOpen(false)
     setWalletMenuOpen(false)
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -1121,7 +1130,7 @@ export default function App() {
                   return (
                     <article
                       key={bounty.id}
-                      onClick={() => setSelectedBountyId(bounty.id)}
+                      onClick={() => openBountyPage(bounty.id)}
                       className="group rounded-[20px] bg-[#0B0B0D] border border-white/14 p-2.5 hover:border-white/35 hover:-translate-y-1 transition duration-200 cursor-pointer shadow-xl flex flex-col"
                     >
                       <BountyCardVisual
@@ -1267,7 +1276,7 @@ export default function App() {
           state={state}
           gnotPrice={gnotPrice}
           onBack={() => navigate('home')}
-          onSelectBounty={(id) => setSelectedBountyId(id)}
+          onSelectBounty={openBountyPage}
         />
       )}
 
@@ -1275,7 +1284,32 @@ export default function App() {
         <DisputesView
           state={state}
           onBack={() => navigate('home')}
-          onSelectBounty={(id) => setSelectedBountyId(id)}
+          onSelectBounty={openBountyPage}
+        />
+      )}
+
+      {view === 'bounty' && selectedBounty && (
+        <BountyDetailModal
+          bounty={selectedBounty}
+          reports={state.reports.filter((r) => r.bountyID === selectedBounty.id)}
+          allReports={state.reports}
+          disputes={state.disputes}
+          ownerPaidCount={state.ownerPaidOnTime[selectedBounty.owner] || 0}
+          connected={connected}
+          walletAddr={activeCallerAddr}
+          currentProfile={currentProfile}
+          gnotPrice={gnotPrice}
+          walletMode={connected ? walletMode : 'demo'}
+          onClose={() => navigate('home')}
+          onOpenEditProfile={() => setProfileModal({ open: true, isFirstTime: false })}
+          onConnectPrompt={() => handleConnectSandbox(DEMO_ACCOUNTS.hacker)}
+          onSubmitHash={handleSubmitHash}
+          onApproveAndPay={handleApproveAndPay}
+          onRevealAndDispute={handleRevealAndDispute}
+          onJudgeVote={handleJudgeVote}
+          onRequestWithdraw={handleRequestWithdraw}
+          onExecuteWithdraw={handleExecuteWithdraw}
+          onSimFastForward={handleSimFastForward}
         />
       )}
 
@@ -1292,7 +1326,7 @@ export default function App() {
           onConnectSandbox={() => handleConnectSandbox(DEMO_ACCOUNTS.hacker)}
           onSwitchSandboxAccount={(addr) => handleConnectSandbox(addr)}
           onDisconnect={handleDisconnect}
-          onSelectBounty={(id) => setSelectedBountyId(id)}
+          onSelectBounty={openBountyPage}
           onOpenCreateBounty={() => setCreateModal({ open: true, isProtocolApplication: false })}
           onApplyProtocolOwner={openProtocolOwnerApplication}
           onOpenEditProfile={() => setProfileModal({ open: true, isFirstTime: false })}
@@ -1331,31 +1365,6 @@ export default function App() {
             setCreateModal({ open: false, isProtocolApplication: false })
           }}
           onCreate={handleCreateBounty}
-        />
-      )}
-
-      {selectedBounty && (
-        <BountyDetailModal
-          bounty={selectedBounty}
-          reports={state.reports.filter((r) => r.bountyID === selectedBounty.id)}
-          allReports={state.reports}
-          disputes={state.disputes}
-          ownerPaidCount={state.ownerPaidOnTime[selectedBounty.owner] || 0}
-          connected={connected}
-          walletAddr={activeCallerAddr}
-          currentProfile={currentProfile}
-          gnotPrice={gnotPrice}
-          walletMode={connected ? walletMode : 'demo'}
-          onClose={() => setSelectedBountyId(null)}
-          onOpenEditProfile={() => setProfileModal({ open: true, isFirstTime: false })}
-          onConnectPrompt={() => handleConnectSandbox(DEMO_ACCOUNTS.hacker)}
-          onSubmitHash={handleSubmitHash}
-          onApproveAndPay={handleApproveAndPay}
-          onRevealAndDispute={handleRevealAndDispute}
-          onJudgeVote={handleJudgeVote}
-          onRequestWithdraw={handleRequestWithdraw}
-          onExecuteWithdraw={handleExecuteWithdraw}
-          onSimFastForward={handleSimFastForward}
         />
       )}
     </div>
