@@ -1,9 +1,38 @@
 import React, { useState } from 'react'
-import { ArrowLeft, Award, CheckCircle2, Shield, Trophy } from 'lucide-react'
-import { formatGNOT, formatUSD, loadProfileMeta, shortenAddr, ugnotToUsd } from '../lib/vesparClient'
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  Award,
+  CheckCircle2,
+  Github,
+  Globe,
+  Trophy,
+} from 'lucide-react'
+import {
+  formatGNOT,
+  formatUSD,
+  loadProfileMeta,
+  shortenAddr,
+  ugnotToUsd,
+} from '../lib/vesparClient'
+import { computeSubmissionSlots } from '../lib/trustScore'
 import { ProfileAvatar } from './ProfileSetupModal'
 
-export function LeaderboardView({ state, gnotPrice, onBack, onSelectBounty }) {
+function XIcon({ className = 'w-3 h-3' }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden="true">
+      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+    </svg>
+  )
+}
+
+export function LeaderboardView({
+  state,
+  gnotPrice,
+  onBack,
+  onSelectBounty,
+  onSelectProfile,
+}) {
   const priceUsd = gnotPrice?.priceUsd || 1.0
   const [tab, setTab] = useState('hunters')
   const [sortBy, setSortBy] = useState('earned') // 'earned' | 'issues'
@@ -14,11 +43,13 @@ export function LeaderboardView({ state, gnotPrice, onBack, onSelectBounty }) {
       const submitted = state.reports.filter((r) => r.hacker === addr)
       const paid = submitted.filter((r) => r.status === 'Paid' || r.status === 'RESOLVED')
       const earnedUsd = state.hackerEarningsUsd?.[addr] ?? ugnotToUsd(earned, priceUsd)
+      const slotInfo = computeSubmissionSlots(addr, state.reports)
       return {
         addr,
         profile: meta,
         name: meta.displayName || shortenAddr(addr),
         handle: meta.handle || '',
+        rank: slotInfo.rank,
         earned,
         earnedUsd,
         totalReports: submitted.length,
@@ -38,6 +69,10 @@ export function LeaderboardView({ state, gnotPrice, onBack, onSelectBounty }) {
       const locked = owned.reduce((acc, b) => acc + b.lockedAmount, 0)
       return {
         addr,
+        profile: {
+          ...meta,
+          avatarDataUrl: owned[0]?.logoUrl || meta.companyLogoUrl || meta.avatarDataUrl || '',
+        },
         name: meta.displayName || shortenAddr(addr),
         handle: meta.handle || '',
         paidOnTime,
@@ -66,13 +101,13 @@ export function LeaderboardView({ state, gnotPrice, onBack, onSelectBounty }) {
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-8">
           <div>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.06] border border-white/10 text-[11px] font-semibold text-[#E8FF2A] mb-3">
-              <Trophy className="w-3.5 h-3.5" /> On-Chain Reputation
+              <Trophy className="w-3.5 h-3.5" /> On-Chain Reputation &amp; Talent Directory
             </div>
             <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
               Leaderboard
             </h1>
             <p className="text-sm text-zinc-400 mt-1.5 max-w-xl">
-              Verified rankings computed directly from settled payouts and on-time protocol disbursements on <code className="text-zinc-200">r/vespar</code>.
+              Click any researcher to inspect their verified audit track record, linked X &amp; GitHub profiles, and reach out directly for private audits or security roles.
             </p>
           </div>
 
@@ -127,18 +162,24 @@ export function LeaderboardView({ state, gnotPrice, onBack, onSelectBounty }) {
         {/* Summary Strip */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
           <div className="rounded-2xl bg-[#0D0D10] border border-white/10 p-4">
-            <div className="text-[11px] uppercase tracking-wider text-zinc-500 font-semibold">Total Paid to Researchers</div>
+            <div className="text-[11px] uppercase tracking-wider text-zinc-500 font-semibold">
+              Total Paid to Researchers
+            </div>
             <div className="text-2xl font-extrabold text-[#E8FF2A] mt-1">
               {formatUSD(totalEarnedUsdAll)}
             </div>
             <div className="text-[11px] font-mono text-zinc-500 mt-0.5">({formatGNOT(totalEarnedAll)})</div>
           </div>
           <div className="rounded-2xl bg-[#0D0D10] border border-white/10 p-4">
-            <div className="text-[11px] uppercase tracking-wider text-zinc-500 font-semibold">Ranked Researchers</div>
+            <div className="text-[11px] uppercase tracking-wider text-zinc-500 font-semibold">
+              Ranked Researchers
+            </div>
             <div className="text-2xl font-extrabold text-white mt-1">{hunterRows.length}</div>
           </div>
           <div className="rounded-2xl bg-[#0D0D10] border border-white/10 p-4">
-            <div className="text-[11px] uppercase tracking-wider text-zinc-500 font-semibold">Verified Protocols</div>
+            <div className="text-[11px] uppercase tracking-wider text-zinc-500 font-semibold">
+              Verified Protocols
+            </div>
             <div className="text-2xl font-extrabold text-emerald-400 mt-1">{protocolRows.length}</div>
           </div>
         </div>
@@ -152,14 +193,18 @@ export function LeaderboardView({ state, gnotPrice, onBack, onSelectBounty }) {
                   <tr>
                     <th className="py-3.5 px-5">Rank</th>
                     <th className="py-3.5 px-5">Researcher</th>
-                    <th className="py-3.5 px-5">Address</th>
+                    <th className="py-3.5 px-5">Socials &amp; Contact</th>
                     <th className="py-3.5 px-5 text-right">Resolved Findings</th>
                     <th className="py-3.5 px-5 text-right">Total Earned</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/10">
                   {hunterRows.map((row, idx) => (
-                    <tr key={row.addr} className="hover:bg-white/[0.02] transition">
+                    <tr
+                      key={row.addr}
+                      onClick={() => onSelectProfile?.(row.addr)}
+                      className="group hover:bg-white/[0.03] transition cursor-pointer"
+                    >
                       <td className="py-4 px-5">
                         <span
                           className={`inline-flex items-center justify-center w-7 h-7 rounded-full text-xs font-extrabold ${
@@ -179,12 +224,54 @@ export function LeaderboardView({ state, gnotPrice, onBack, onSelectBounty }) {
                         <div className="flex items-center gap-3">
                           <ProfileAvatar profile={row.profile} address={row.addr} size="md" />
                           <div>
-                            <div className="font-bold text-white text-sm">{row.name}</div>
+                            <div className="font-bold text-white text-sm flex items-center gap-1.5 group-hover:text-[#E8FF2A] transition">
+                              <span>{row.name}</span>
+                              <span className="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-white/10 text-zinc-300">
+                                {row.rank}
+                              </span>
+                              <ArrowUpRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 transition" />
+                            </div>
                             {row.handle && <div className="text-[11px] text-zinc-500">{row.handle}</div>}
                           </div>
                         </div>
                       </td>
-                      <td className="py-4 px-5 font-mono text-zinc-400">{shortenAddr(row.addr)}</td>
+                      <td className="py-4 px-5" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center gap-1.5">
+                          {row.profile?.xHandle && (
+                            <a
+                              href={`https://x.com/${row.profile.xHandle.replace(/^@/, '')}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              title={`Reach out on X (${row.profile.xHandle})`}
+                              className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white hover:text-black text-zinc-300 flex items-center justify-center transition"
+                            >
+                              <XIcon className="w-3 h-3" />
+                            </a>
+                          )}
+                          {row.profile?.github && (
+                            <a
+                              href={`https://github.com/${row.profile.github}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              title={`GitHub: ${row.profile.github}`}
+                              className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white hover:text-black text-zinc-300 flex items-center justify-center transition"
+                            >
+                              <Github className="w-3.5 h-3.5" />
+                            </a>
+                          )}
+                          {row.profile?.portfolioUrl && (
+                            <a
+                              href={row.profile.portfolioUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              title="Portfolio website"
+                              className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-[#E8FF2A] hover:text-black text-zinc-300 flex items-center justify-center transition"
+                            >
+                              <Globe className="w-3.5 h-3.5" />
+                            </a>
+                          )}
+                        </div>
+                      </td>
                       <td className="py-4 px-5 text-right">
                         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 font-semibold">
                           <Award className="w-3 h-3" /> {row.paidReports} paid
@@ -210,7 +297,7 @@ export function LeaderboardView({ state, gnotPrice, onBack, onSelectBounty }) {
                   <tr>
                     <th className="py-3.5 px-5">Rank</th>
                     <th className="py-3.5 px-5">Protocol</th>
-                    <th className="py-3.5 px-5">Owner Address</th>
+                    <th className="py-3.5 px-5">Links</th>
                     <th className="py-3.5 px-5 text-right">Active Escrow</th>
                     <th className="py-3.5 px-5 text-right">Paid On Time</th>
                   </tr>
@@ -220,7 +307,7 @@ export function LeaderboardView({ state, gnotPrice, onBack, onSelectBounty }) {
                     <tr
                       key={row.addr}
                       onClick={() => row.firstBountyId && onSelectBounty(row.firstBountyId)}
-                      className={`hover:bg-white/[0.03] transition ${row.firstBountyId ? 'cursor-pointer' : ''}`}
+                      className={`group hover:bg-white/[0.03] transition ${row.firstBountyId ? 'cursor-pointer' : ''}`}
                     >
                       <td className="py-4 px-5">
                         <span
@@ -232,15 +319,48 @@ export function LeaderboardView({ state, gnotPrice, onBack, onSelectBounty }) {
                         </span>
                       </td>
                       <td className="py-4 px-5">
-                        <div className="font-bold text-white text-sm flex items-center gap-1.5">
-                          <Shield className="w-3.5 h-3.5 text-purple-400" />
-                          {row.name}
+                        <div className="flex items-center gap-3">
+                          <ProfileAvatar profile={row.profile} address={row.addr} size="md" />
+                          <div>
+                            <div className="font-bold text-white text-sm group-hover:text-[#E8FF2A] transition">
+                              {row.name}
+                            </div>
+                            <div className="text-[11px] text-zinc-500">
+                              {row.bountyCount} active program{row.bountyCount === 1 ? '' : 's'}
+                            </div>
+                          </div>
                         </div>
-                        <div className="text-[11px] text-zinc-500">{row.bountyCount} active program(s)</div>
                       </td>
-                      <td className="py-4 px-5 font-mono text-zinc-400">{shortenAddr(row.addr)}</td>
+                      <td className="py-4 px-5" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center gap-1.5">
+                          {row.profile?.portfolioUrl && (
+                            <a
+                              href={row.profile.portfolioUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              title="Website"
+                              className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white hover:text-black text-zinc-300 flex items-center justify-center transition"
+                            >
+                              <Globe className="w-3.5 h-3.5" />
+                            </a>
+                          )}
+                          {row.profile?.github && (
+                            <a
+                              href={`https://github.com/${row.profile.github}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              title="GitHub"
+                              className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white hover:text-black text-zinc-300 flex items-center justify-center transition"
+                            >
+                              <Github className="w-3.5 h-3.5" />
+                            </a>
+                          )}
+                        </div>
+                      </td>
                       <td className="py-4 px-5 text-right">
-                        <div className="font-semibold text-white">{formatUSD(ugnotToUsd(row.locked, priceUsd))}</div>
+                        <div className="font-semibold text-white">
+                          {formatUSD(ugnotToUsd(row.locked, priceUsd))}
+                        </div>
                         <div className="text-[10px] font-mono text-zinc-500">({formatGNOT(row.locked)})</div>
                       </td>
                       <td className="py-4 px-5 text-right">

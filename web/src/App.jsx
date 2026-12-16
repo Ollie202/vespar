@@ -20,6 +20,7 @@ import { BountyCardVisual } from './components/BountyCardVisual'
 import { CreateBountyModal } from './components/CreateBountyModal'
 import { BountyDetailModal } from './components/BountyDetailModal'
 import { LeaderboardView } from './components/LeaderboardView'
+import { PublicProfileView } from './components/PublicProfileView'
 import { DisputesView } from './components/DisputesView'
 import { ProfilePage } from './components/ProfilePage'
 import { ProfileAvatar, ProfileSetupModal } from './components/ProfileSetupModal'
@@ -78,11 +79,12 @@ export default function App() {
   const [profileModal, setProfileModal] = useState({ open: false, isFirstTime: false })
   const [createModal, setCreateModal] = useState({ open: false, isProtocolApplication: false })
 
-  // Top-level page view: 'home' | 'disputes' | 'leaderboard' | 'profile'
+  // Top-level page view: 'home' | 'bounty' | 'disputes' | 'leaderboard' | 'profile' | 'public-profile'
   const [view, setView] = useState('home')
   const [filter, setFilter] = useState('All')
   const [filterMenuOpen, setFilterMenuOpen] = useState(false)
   const [selectedBountyId, setSelectedBountyId] = useState(null)
+  const [selectedProfileAddr, setSelectedProfileAddr] = useState(null)
   const [toast, setToast] = useState(null)
 
   const walletMenuRef = useRef(null)
@@ -149,6 +151,15 @@ export default function App() {
   const openBountyPage = (id) => {
     setSelectedBountyId(id)
     setView('bounty')
+    setMobileMenuOpen(false)
+    setWalletMenuOpen(false)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const openPublicProfile = (addr) => {
+    if (!addr) return
+    setSelectedProfileAddr(addr)
+    setView('public-profile')
     setMobileMenuOpen(false)
     setWalletMenuOpen(false)
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -1276,6 +1287,17 @@ export default function App() {
           state={state}
           gnotPrice={gnotPrice}
           onBack={() => navigate('home')}
+          onSelectBounty={openBountyPage}
+          onSelectProfile={openPublicProfile}
+        />
+      )}
+
+      {view === 'public-profile' && selectedProfileAddr && (
+        <PublicProfileView
+          address={selectedProfileAddr}
+          state={state}
+          gnotPrice={gnotPrice}
+          onBack={() => navigate('leaderboard')}
           onSelectBounty={openBountyPage}
         />
       )}
