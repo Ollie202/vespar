@@ -31,6 +31,8 @@ func resetState() {
 	reportByID = make(map[uint64]*Report)
 	reportsByBounty = make(map[uint64][]*Report)
 	disputesByReport = make(map[uint64]*Dispute)
+	judgeHistory = nil
+	judgeVoteCounts = make(map[address]uint64)
 	hackerEarnings = make(map[address]int64)
 	ownerPaidOnTime = make(map[address]uint64)
 	totalResolvedPayouts = 0
@@ -479,5 +481,194 @@ func TestRenderHomeAndSingleBounty(cur realm, t *testing.T) {
 	}
 	if !strings.Contains(detailOut, reportText) {
 		t.Fatalf("expected revealed dispute text in detail view, got:\n%s", detailOut)
+	}
+}
+
+// --- Anti-Lowball Severity Escalation & Judge Transparency Tests ---
+
+func TestSeverityEscalationAntiLowballApproved(cur realm, t *testing.T) {
+	resetState()
+
+	roBanker := banker.NewReadonlyBanker()
+	hackerBalBefore := roBanker.GetCoin(testHackerAddr, DenomUGNOT)
+
+	bountyID := fundAndCreateBounty(cur, 10_000_000, "AMM Pool Escrow", "Core swap invariants.", "Critical: 5 GNOT | Low: 1 GNOT")
+
+	reportText := "[Critical] Unchecked invariant allows draining pool reserves"
+	salt := "anti-lowball-salt"
+	commitHash := sha256Hex(reportText, salt)
+
+	// Hacker commits hash
+	testing.SetRealm(testing.NewUserRealm(testHackerAddr))
+	testing.SetOriginCaller(testHackerAddr)
+	reportID := SubmitHash(cross(cur), bountyID, commitHash)
+
+	// Owner tries to lowball by paying only 1 GNOT (Low) for a Critical bug
+	testing.SetRealm(testing.NewUserRealm(testOwnerAddr))
+	testing.SetOriginCaller(testOwnerAddr)
+	ApproveAndPay(cross(cur), reportID, 1_000_000)
+
+	if GetOwnerPaidOnTime(testOwnerAddr) != 1 {
+		t.Fatalf("expected initial Paid On Time 1, got %d", GetOwnerPaidOnTime(testOwnerAddr))
+	}
+
+	// Hacker escalates within 7-day window via RevealAndDispute
+	testing.SetRealm(testing.NewUserRealm(testHackerAddr))
+	testing.SetOriginCaller(testHackerAddr)
+	RevealAndDispute(cross(cur), reportID, reportText, salt)
+
+	d := GetDispute(reportID)
+	if d == nil || !d.IsEscalation || d.PriorPaid != 1_000_000 {
+		t.Fatalf("expected escalation dispute with PriorPaid 1000000, got %+v", d)
+	}
+
+	// Judge cannot approve a total payout <= prior paid amount
+	testing.SetRealm(testing.NewUserRealm(testJudge1))
+	testing.SetOriginCaller(testJudge1)
+	assertPanics(t, func() {
+		JudgeVote(cross(cur), reportID, true, 1_000_000)
+	}, "must exceed prior paid amount")
+
+	// 2 of 3 judges rule the bug is truly Critical (5 GNOT total -> 4 GNOT remaining top-up)
+	JudgeVote(cross(cur), reportID, true, 5_000_000)
+	testing.SetRealm(testing.NewUserRealm(testJudge2))
+	testing.SetOriginCaller(testJudge2)
+	JudgeVote(cross(cur), reportID, true, 5_000_000)
+
+	// Hacker must have received 1 GNOT + 4 GNOT delta = 5 GNOT total (no double-pay)
+	hackerBalAfter := roBanker.GetCoin(testHackerAddr, DenomUGNOT)
+	if hackerBalAfter-hackerBalBefore != 5_000_000 {
+		t.Fatalf("expected hacker total gain 5000000 ugnot, got %d", hackerBalAfter-hackerBalBefore)
+	}
+	if GetReport(reportID).PaidAmount != 5_000_000 {
+		t.Fatalf("expected report PaidAmount 5000000, got %d", GetReport(reportID).PaidAmount)
+	}
+	if d.ResolvedPayout != 4_000_000 {
+		t.Fatalf("expected dispute ResolvedPayout delta 4000000, got %d", d.ResolvedPayout)
+	}
+	if GetBounty(bountyID).LockedAmount != 5_000_000 {
+		t.Fatalf("expected remaining locked 5000000, got %d", GetBounty(bountyID).LockedAmount)
+	}
+	// Unearned Paid On Time credit must be revoked
+	if GetOwnerPaidOnTime(testOwnerAddr) != 0 {
+		t.Fatalf("expected owner Paid On Time revoked to 0, got %d", GetOwnerPaidOnTime(testOwnerAddr))
+	}
+}
+
+func TestSeverityEscalationRightfulDowngradeRejected(cur realm, t *testing.T) {
+	resetState()
+
+	roBanker := banker.NewReadonlyBanker()
+	hackerBalBefore := roBanker.GetCoin(testHackerAddr, DenomUGNOT)
+
+	bountyID := fundAndCreateBounty(cur, 10_000_000, "DAO Treasury", "Governance rules.", "Critical: 5 GNOT | Low: 1 GNOT")
+
+	reportText := "[Critical] Minor UI rounding display glitch"
+	salt := "downgrade-salt"
+	commitHash := sha256Hex(reportText, salt)
+
+	testing.SetRealm(testing.NewUserRealm(testHackerAddr))
+	testing.SetOriginCaller(testHackerAddr)
+	reportID := SubmitHash(cross(cur), bountyID, commitHash)
+
+	// Owner rightfully pays Low (1 GNOT)
+	testing.SetRealm(testing.NewUserRealm(testOwnerAddr))
+	testing.SetOriginCaller(testOwnerAddr)
+	ApproveAndPay(cross(cur), reportID, 1_000_000)
+
+	// Hacker escalates anyway
+	testing.SetRealm(testing.NewUserRealm(testHackerAddr))
+	testing.SetOriginCaller(testHackerAddr)
+	RevealAndDispute(cross(cur), reportID, reportText, salt)
+
+	// 2 of 3 judges reject escalation (upholding owner's Low rating)
+	testing.SetRealm(testing.NewUserRealm(testJudge1))
+	testing.SetOriginCaller(testJudge1)
+	JudgeVote(cross(cur), reportID, false, 0)
+	testing.SetRealm(testing.NewUserRealm(testJudge2))
+	testing.SetOriginCaller(testJudge2)
+	JudgeVote(cross(cur), reportID, false, 0)
+
+	if GetReport(reportID).Status != ReportStatusPaid {
+		t.Fatalf("expected report restored to Paid, got %s", GetReport(reportID).Status)
+	}
+	if roBanker.GetCoin(testHackerAddr, DenomUGNOT)-hackerBalBefore != 1_000_000 {
+		t.Fatalf("expected no extra funds paid on rejected escalation")
+	}
+	if GetOwnerPaidOnTime(testOwnerAddr) != 1 {
+		t.Fatalf("expected owner Paid On Time preserved at 1, got %d", GetOwnerPaidOnTime(testOwnerAddr))
+	}
+}
+
+func TestSeverityEscalationAfter7DaysFails(cur realm, t *testing.T) {
+	resetState()
+
+	bountyID := fundAndCreateBounty(cur, 5_000_000, "Bridge Escrow", "Bridge scope.", "Critical: 5 GNOT")
+
+	reportText := "Nonce reuse bug"
+	salt := "expiry-salt"
+	commitHash := sha256Hex(reportText, salt)
+
+	testing.SetRealm(testing.NewUserRealm(testHackerAddr))
+	testing.SetOriginCaller(testHackerAddr)
+	reportID := SubmitHash(cross(cur), bountyID, commitHash)
+
+	testing.SetRealm(testing.NewUserRealm(testOwnerAddr))
+	testing.SetOriginCaller(testOwnerAddr)
+	ApproveAndPay(cross(cur), reportID, 1_000_000)
+
+	// Fast-forward past 7-day escalation window
+	testing.SkipHeights((EscalationWindow / 5) + 10)
+	testing.SetRealm(testing.NewUserRealm(testHackerAddr))
+	testing.SetOriginCaller(testHackerAddr)
+
+	assertPanics(t, func() {
+		RevealAndDispute(cross(cur), reportID, reportText, salt)
+	}, "7-day severity escalation window has expired")
+}
+
+func TestJudgeHistoryAndAntiMidDisputeFreeze(cur realm, t *testing.T) {
+	resetState()
+
+	newJ1 := address("g1newjudge1Vespar0000000000000000000000001")
+	newJ2 := address("g1newjudge2Vespar0000000000000000000000002")
+	newJ3 := address("g1newjudge3Vespar0000000000000000000000003")
+
+	// Rotate judges when no dispute is open -> succeeds and logs immutable history
+	testing.SetRealm(testing.NewUserRealm(testOwnerAddr))
+	testing.SetOriginCaller(testOwnerAddr)
+	SetJudges(cross(cur), newJ1, newJ2, newJ3)
+
+	hist := GetJudgeHistory()
+	if len(hist) != 1 {
+		t.Fatalf("expected 1 judge history entry, got %d", len(hist))
+	}
+	if hist[0].OldJudges[0] != testJudge1 || hist[0].NewJudges[0] != newJ1 {
+		t.Fatalf("unexpected judge history entry: %+v", hist[0])
+	}
+
+	judgesOut := Render("judges")
+	if !strings.Contains(judgesOut, newJ1.String()) || !strings.Contains(judgesOut, "Immutable Judge Change History") {
+		t.Fatalf("expected rotated judge and history in Render(judges), got:\n%s", judgesOut)
+	}
+
+	// Now open a dispute and verify SetJudges is FROZEN on-chain
+	bountyID := fundAndCreateBounty(cur, 4_000_000, "Governance Vault", "Scope.", "Critical: 4 GNOT")
+	reportText := "Quorum bypass in proposal tally"
+	salt := "freeze-salt"
+	testing.SetRealm(testing.NewUserRealm(testHackerAddr))
+	testing.SetOriginCaller(testHackerAddr)
+	reportID := SubmitHash(cross(cur), bountyID, sha256Hex(reportText, salt))
+	RevealAndDispute(cross(cur), reportID, reportText, salt)
+
+	testing.SetRealm(testing.NewUserRealm(testOwnerAddr))
+	testing.SetOriginCaller(testOwnerAddr)
+	assertPanics(t, func() {
+		SetJudges(cross(cur), testJudge1, testJudge2, testJudge3)
+	}, "cannot change judges while an active dispute is open")
+
+	lockedOut := Render("judges")
+	if !strings.Contains(lockedOut, "LOCKED") {
+		t.Fatalf("expected LOCKED panel status in Render(judges) during active dispute, got:\n%s", lockedOut)
 	}
 }

@@ -341,6 +341,15 @@ export function createInitialDemoState() {
     nextBountyID: 4,
     nextReportID: 6,
     judges: [DEMO_ACCOUNTS.judge1, DEMO_ACCOUNTS.judge2, DEMO_ACCOUNTS.judge3],
+    judgeHistory: [
+      {
+        id: 1,
+        changedAt: now - 86400 * 6,
+        changedBy: DEMO_ACCOUNTS.owner,
+        reason: 'Genesis Security Council activation (Onyx Testnet)',
+        newJudges: [DEMO_ACCOUNTS.judge1, DEMO_ACCOUNTS.judge2, DEMO_ACCOUNTS.judge3],
+      },
+    ],
     ownerPaidOnTime: {
       [DEMO_ACCOUNTS.owner]: 4,
       [DEMO_ACCOUNTS.owner2]: 2,
@@ -427,6 +436,7 @@ export function createInitialDemoState() {
         revealedText: '',
         paidAmount: 37_500_000_000,
         paidAmountUsd: 1500,
+        paidAt: now - 86400 * 2,
       },
       {
         id: 2,

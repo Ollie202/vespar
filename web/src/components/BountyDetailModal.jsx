@@ -85,9 +85,11 @@ export function BountyDetailModal({
   const [payReportId, setPayReportId] = useState(payableReports[0]?.id || '')
   const [payGnot, setPayGnot] = useState('10')
 
-  // Reveal & Dispute state
-  const committedReports = reports.filter((r) => r.status === 'COMMITTED')
-  const [disputeReportId, setDisputeReportId] = useState(committedReports[0]?.id || '')
+  // Reveal & Dispute / Severity Escalation state (supports COMMITTED + Paid within 7-day window)
+  const disputableReports = reports.filter(
+    (r) => !disputes[r.id] && (r.status === 'COMMITTED' || r.status === 'Paid')
+  )
+  const [disputeReportId, setDisputeReportId] = useState(disputableReports[0]?.id || '')
   const [revealText, setRevealText] = useState('')
   const [revealSalt, setRevealSalt] = useState('')
   const [revealHashPreview, setRevealHashPreview] = useState('')
@@ -139,10 +141,10 @@ export function BountyDetailModal({
   }, [reports])
 
   useEffect(() => {
-    if (committedReports.length > 0 && !committedReports.some((r) => String(r.id) === String(disputeReportId))) {
-      setDisputeReportId(committedReports[0].id)
+    if (disputableReports.length > 0 && !disputableReports.some((r) => String(r.id) === String(disputeReportId))) {
+      setDisputeReportId(disputableReports[0].id)
     }
-  }, [reports])
+  }, [reports, disputes])
 
   useEffect(() => {
     if (openDisputes.length > 0 && !openDisputes.some((r) => String(r.id) === String(judgeReportId))) {
@@ -463,9 +465,11 @@ export function BountyDetailModal({
                 <strong className="text-white">Never open a public GitHub PR</strong> — that leaks the exploit. Fill out your vulnerability report below; Vespar hashes it locally with <strong className="text-white">SHA-256</strong> and anchors only the proof on-chain.
               </p>
 
-              {/* Severity Pills */}
+              {/* Proposed Severity Pills */}
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 mr-1">Severity:</span>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 mr-1">
+                  Proposed Severity:
+                </span>
                 {SEVERITIES.map((s) => (
                   <button
                     key={s.id}
@@ -625,14 +629,14 @@ export function BountyDetailModal({
             </div>
           )}
 
-          {/* Tab 3: Reveal & Dispute */}
+          {/* Tab 3: Reveal & Dispute / 7-Day Anti-Lowball Severity Escalation */}
           {activeTab === 'dispute' && (
             <div className="space-y-3 rounded-2xl bg-white/[0.025] border border-white/10 p-4">
               <p className="text-xs text-zinc-400">
-                If a protocol ghosts you, reveal your exact original report text + salt. <code className="text-zinc-200">RevealAndDispute</code> verifies <code className="text-zinc-200">sha256(text + salt)</code> on-chain and escalates to the 3 judges.
+                If a protocol <strong className="text-white">ghosts you</strong> or <strong className="text-white">unfairly lowballs your severity</strong> within 7 days of payout, reveal your exact original report + salt. <code className="text-zinc-200">RevealAndDispute</code> verifies <code className="text-zinc-200">sha256(text + salt)</code> on-chain and escalates to the 3 judges.
               </p>
-              {committedReports.length === 0 ? (
-                <div className="text-xs text-zinc-500">No committed reports awaiting reveal on this bounty.</div>
+              {disputableReports.length === 0 ? (
+                <div className="text-xs text-zinc-500">No committed or recently paid reports available to dispute on this bounty.</div>
               ) : (
                 <>
                   <select
@@ -640,9 +644,9 @@ export function BountyDetailModal({
                     onChange={(e) => setDisputeReportId(Number(e.target.value))}
                     className="w-full h-10 px-3 rounded-xl bg-[#151519] border border-white/15 text-xs text-white"
                   >
-                    {committedReports.map((r) => (
+                    {disputableReports.map((r) => (
                       <option key={r.id} value={r.id}>
-                        Report #{r.id} — {shortenHash(r.commitHash)}
+                        Report #{r.id} — {r.status === 'Paid' ? `Paid ${formatGNOT(r.paidAmount)} (Escalate Severity)` : shortenHash(r.commitHash)}
                       </option>
                     ))}
                   </select>
@@ -694,6 +698,13 @@ export function BountyDetailModal({
                 <div className="text-xs text-zinc-500">No open disputes on this bounty right now.</div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {disputes[judgeReportId]?.isEscalation && (
+                    <div className="sm:col-span-2 rounded-xl bg-amber-500/10 border border-amber-400/25 px-3 py-2 text-[11px] text-amber-200">
+                      <strong>Severity Escalation:</strong> Hunter already received{' '}
+                      <strong>{formatGNOT(disputes[judgeReportId].priorPaid)}</strong>. Enter the{' '}
+                      <strong>total fair award</strong> — Vespar automatically transfers only the unpaid difference.
+                    </div>
+                  )}
                   <select
                     value={judgeReportId}
                     onChange={(e) => setJudgeReportId(Number(e.target.value))}

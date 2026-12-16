@@ -13,8 +13,12 @@ const realmWebPath = "/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vespar"
 // Render serves the gnoweb Markdown UI for Vespar.
 //   - ""            -> Overview, resolved payout stats, and active bounties list
 //   - "bounty/<id>" -> Single bounty rules, security seal, withdrawal countdown, and reports table
+//   - "judges"      -> Active 3-judge arbitration panel, vote counts, and immutable rotation log
 func Render(path string) string {
 	path = strings.TrimSpace(path)
+	if path == "judges" {
+		return renderJudges()
+	}
 	if strings.HasPrefix(path, "bounty/") {
 		idStr := strings.TrimPrefix(path, "bounty/")
 		id, err := strconv.ParseUint(idStr, 10, 64)
@@ -44,7 +48,8 @@ func renderHome() string {
 	sb.WriteString("- **Active Bounties:** " + strconv.Itoa(len(activeBounties)) + "\n")
 	sb.WriteString("- **Resolved Payouts:** " + strconv.FormatUint(totalResolvedPayouts, 10) +
 		" payout(s) totaling **" + vesparseal.FormatGNOT(totalPaidUGNOT) + "**\n")
-	sb.WriteString("- **Total Reports Submitted:** " + strconv.Itoa(len(reports)) + "\n\n")
+	sb.WriteString("- **Total Reports Submitted:** " + strconv.Itoa(len(reports)) + "\n")
+	sb.WriteString("- **Arbitration Panel:** [Inspect 3 Active Judges & Immutable Change History](" + realmWebPath + ":judges)\n\n")
 
 	sb.WriteString("## Active Bounties\n\n")
 	if len(activeBounties) == 0 {
@@ -119,6 +124,9 @@ func renderBountyDetail(id uint64) string {
 		revealedStr := "_Hidden (committed)_"
 		if r.RevealedText != "" {
 			revealedStr = escapeCell(r.RevealedText)
+			if d, ok := disputesByReport[r.ID]; ok && d.IsEscalation {
+				revealedStr = "**[Severity Escalation · Prior Paid: " + vesparseal.FormatGNOT(d.PriorPaid) + "]** " + revealedStr
+			}
 		}
 		sb.WriteString("| #" + strconv.FormatUint(r.ID, 10) +
 			" | `" + shortenAddr(r.Hacker.String()) + "`" +
@@ -126,6 +134,51 @@ func renderBountyDetail(id uint64) string {
 			" | `" + string(r.Status) + "`" +
 			" | " + payoutStr +
 			" | " + revealedStr + " |\n")
+	}
+
+	return sb.String()
+}
+
+func renderJudges() string {
+	var sb strings.Builder
+
+	sb.WriteString("# Vespar — Arbitration Panel & Judge Audit Log\n\n")
+	sb.WriteString("[← Back to all bounties](" + realmWebPath + ")\n\n")
+
+	panelState := "Unlocked (no active disputes)"
+	if hasAnyOpenDispute() {
+		panelState = "**LOCKED** (active dispute in progress — `SetJudges` is frozen on-chain)"
+	}
+
+	sb.WriteString("## Active 2-of-3 Arbitration Panel\n\n")
+	sb.WriteString("- **Governance / Admin Seat:** `" + admin.String() + "`\n")
+	sb.WriteString("- **Anti-Tamper Panel Lock:** " + panelState + "\n")
+	sb.WriteString("- **Total Panel Rotations:** " + strconv.Itoa(len(judgeHistory)) + "\n\n")
+
+	sb.WriteString("| Seat | Judge Address | Votes Cast |\n")
+	sb.WriteString("| --- | --- | --- |\n")
+	for i, j := range judges {
+		sb.WriteString("| Judge #" + strconv.Itoa(i+1) +
+			" | `" + j.String() + "`" +
+			" | " + strconv.FormatUint(judgeVoteCounts[j], 10) + " |\n")
+	}
+
+	sb.WriteString("\n## Immutable Judge Change History\n\n")
+	if len(judgeHistory) == 0 {
+		sb.WriteString("_No judge rotations recorded since realm deployment._\n")
+		return sb.String()
+	}
+
+	sb.WriteString("| # | Unix Timestamp | Changed By | Previous Judges | New Judges |\n")
+	sb.WriteString("| --- | --- | --- | --- | --- |\n")
+	for idx, rec := range judgeHistory {
+		oldList := shortenAddr(rec.OldJudges[0].String()) + ", " + shortenAddr(rec.OldJudges[1].String()) + ", " + shortenAddr(rec.OldJudges[2].String())
+		newList := shortenAddr(rec.NewJudges[0].String()) + ", " + shortenAddr(rec.NewJudges[1].String()) + ", " + shortenAddr(rec.NewJudges[2].String())
+		sb.WriteString("| #" + strconv.Itoa(idx+1) +
+			" | `" + strconv.FormatInt(rec.ChangedAt, 10) + "`" +
+			" | `" + shortenAddr(rec.ChangedBy.String()) + "`" +
+			" | " + oldList +
+			" | " + newList + " |\n")
 	}
 
 	return sb.String()

@@ -28,6 +28,8 @@ var (
 	reportsByBounty = make(map[uint64][]*Report)
 
 	disputesByReport     = make(map[uint64]*Dispute)
+	judgeHistory         []JudgeChangeRecord
+	judgeVoteCounts      = make(map[address]uint64)
 	hackerEarnings       = make(map[address]int64)
 	ownerPaidOnTime      = make(map[address]uint64)
 	totalResolvedPayouts uint64
@@ -38,10 +40,15 @@ func init(cur realm) {
 	admin = cur.Previous().Address()
 }
 
-// SetJudges updates the 3 trusted judge addresses. Only the realm admin can call this.
+// SetJudges updates the 3 trusted judge addresses and appends an immutable audit record.
+// Only the realm admin (e.g. Gno DAO / Security Council) can call this, and never while a dispute is OPEN.
 func SetJudges(cur realm, j1, j2, j3 address) {
-	if admin != "" && cur.Previous().Address() != admin {
+	caller := cur.Previous().Address()
+	if admin != "" && caller != admin {
 		panic("only admin can update judges")
+	}
+	if hasAnyOpenDispute() {
+		panic("cannot change judges while an active dispute is open")
 	}
 	if j1 == "" || j2 == "" || j3 == "" {
 		panic("judge addresses cannot be empty")
@@ -49,10 +56,21 @@ func SetJudges(cur realm, j1, j2, j3 address) {
 	if j1 == j2 || j1 == j3 || j2 == j3 {
 		panic("judge addresses must be distinct")
 	}
-	judges = [JudgeCount]address{j1, j2, j3}
+
+	oldJudges := judges
+	newJudges := [JudgeCount]address{j1, j2, j3}
+	judges = newJudges
+
+	judgeHistory = append(judgeHistory, JudgeChangeRecord{
+		ChangedAt: time.Now().Unix(),
+		ChangedBy: caller,
+		OldJudges: oldJudges,
+		NewJudges: newJudges,
+	})
 
 	chain.Emit(
 		"JudgesUpdated",
+		"changed_by", caller.String(),
 		"judge1", j1.String(),
 		"judge2", j2.String(),
 		"judge3", j3.String(),
@@ -209,7 +227,8 @@ func ApproveAndPay(cur realm, reportID uint64, amount int64) {
 	}
 
 	report.Status = ReportStatusPaid
-	report.PaidAmount = amount
+	report.PaidAmount += amount
+	report.PaidAt = time.Now().Unix()
 
 	hackerEarnings[report.Hacker] += amount
 	ownerPaidOnTime[bounty.Owner]++
@@ -298,6 +317,7 @@ func ExecuteWithdraw(cur realm, bountyID uint64) {
 
 // RevealAndDispute lets the submitting hacker reveal reportText + salt, verifies sha256(reportText + salt)
 // against the stored commitHash, and opens a Dispute for 2-of-3 judge voting.
+// Also supports 7-day anti-lowball severity escalation on reports that received an unfair ApproveAndPay payout.
 func RevealAndDispute(cur realm, reportID uint64, reportText string, salt string) {
 	report, exists := reportByID[reportID]
 	if !exists {
@@ -306,9 +326,28 @@ func RevealAndDispute(cur realm, reportID uint64, reportText string, salt string
 	if cur.Previous().Address() != report.Hacker {
 		panic("only the submitting hacker can reveal and dispute")
 	}
-	if report.Status != ReportStatusCommitted {
+	if _, alreadyDisputed := disputesByReport[reportID]; alreadyDisputed {
+		panic("report has already been disputed")
+	}
+
+	now := time.Now().Unix()
+	var isEscalation bool
+	var priorPaid int64
+
+	switch report.Status {
+	case ReportStatusCommitted:
+		// Standard ghosting / non-payment dispute
+	case ReportStatusPaid:
+		// Anti-lowball severity escalation within 7 days of payout
+		if report.PaidAt == 0 || now > report.PaidAt+EscalationWindow {
+			panic("7-day severity escalation window has expired")
+		}
+		isEscalation = true
+		priorPaid = report.PaidAmount
+	default:
 		panic("report cannot be disputed in its current status")
 	}
+
 	if strings.TrimSpace(reportText) == "" {
 		panic("reportText cannot be empty")
 	}
@@ -319,7 +358,6 @@ func RevealAndDispute(cur realm, reportID uint64, reportText string, salt string
 		panic("commit hash mismatch: sha256(reportText + salt) does not match stored commitHash")
 	}
 
-	now := time.Now().Unix()
 	report.Status = ReportStatusDisputed
 	report.RevealedText = reportText
 
@@ -331,6 +369,8 @@ func RevealAndDispute(cur realm, reportID uint64, reportText string, salt string
 		OpenedAt:     now,
 		Votes:        make(map[address]JudgeVoteRecord),
 		Status:       DisputeStatusOpen,
+		PriorPaid:    priorPaid,
+		IsEscalation: isEscalation,
 	}
 	disputesByReport[reportID] = dispute
 
@@ -339,11 +379,13 @@ func RevealAndDispute(cur realm, reportID uint64, reportText string, salt string
 		"report_id", strconv.FormatUint(reportID, 10),
 		"bounty_id", strconv.FormatUint(report.BountyID, 10),
 		"hacker", report.Hacker.String(),
+		"escalation", strconv.FormatBool(isEscalation),
 	)
 }
 
 // JudgeVote lets one of the 3 trusted judges vote on an open dispute.
-// When 2 of 3 judges approve, payoutAmount is automatically transferred from escrow to the hacker.
+// For normal disputes, payoutAmount is paid from escrow. For severity escalations, payoutAmount is the
+// total fair award decided by judges, and only the unpaid difference (payoutAmount - PriorPaid) is transferred.
 func JudgeVote(cur realm, reportID uint64, approve bool, payoutAmount int64) {
 	judge := cur.Previous().Address()
 	if !isJudge(judge) {
@@ -364,11 +406,20 @@ func JudgeVote(cur realm, reportID uint64, approve bool, payoutAmount int64) {
 	report := reportByID[reportID]
 	bounty := bountyByID[report.BountyID]
 
+	var additionalPayout int64
 	if approve {
 		if payoutAmount <= 0 {
 			panic("approved payout amount must be positive")
 		}
-		if payoutAmount > bounty.LockedAmount {
+		if dispute.IsEscalation {
+			if payoutAmount <= dispute.PriorPaid {
+				panic("approved total payout must exceed prior paid amount")
+			}
+			additionalPayout = payoutAmount - dispute.PriorPaid
+		} else {
+			additionalPayout = payoutAmount
+		}
+		if additionalPayout > bounty.LockedAmount {
 			panic("approved payout amount exceeds locked bounty balance")
 		}
 	} else {
@@ -380,6 +431,7 @@ func JudgeVote(cur realm, reportID uint64, approve bool, payoutAmount int64) {
 		PayoutAmount: payoutAmount,
 		VotedAt:      time.Now().Unix(),
 	}
+	judgeVoteCounts[judge]++
 
 	chain.Emit(
 		"JudgeVoted",
@@ -400,32 +452,45 @@ func JudgeVote(cur realm, reportID uint64, approve bool, payoutAmount int64) {
 
 	if approvals >= JudgeQuorum {
 		b := banker.NewBanker(banker.BankerTypeRealmSend, cur)
-		b.SendCoins(cur.Address(), report.Hacker, chain.Coins{{Denom: DenomUGNOT, Amount: payoutAmount}})
+		b.SendCoins(cur.Address(), report.Hacker, chain.Coins{{Denom: DenomUGNOT, Amount: additionalPayout}})
 
-		bounty.LockedAmount -= payoutAmount
+		bounty.LockedAmount -= additionalPayout
 		if bounty.LockedAmount == 0 {
 			bounty.Status = BountyStatusClosed
 		}
 
 		dispute.Status = DisputeStatusResolved
-		dispute.ResolvedPayout = payoutAmount
+		dispute.ResolvedPayout = additionalPayout
 		report.Status = ReportStatusResolved
-		report.PaidAmount = payoutAmount
+		report.PaidAmount = dispute.PriorPaid + additionalPayout
 
-		hackerEarnings[report.Hacker] += payoutAmount
-		totalResolvedPayouts++
-		totalPaidUGNOT += payoutAmount
+		hackerEarnings[report.Hacker] += additionalPayout
+		totalPaidUGNOT += additionalPayout
+		if dispute.IsEscalation {
+			// Protocol wrongfully lowballed a valid bug — revoke unearned Paid On Time credit
+			if ownerPaidOnTime[bounty.Owner] > 0 {
+				ownerPaidOnTime[bounty.Owner]--
+			}
+		} else {
+			totalResolvedPayouts++
+		}
 
 		chain.Emit(
 			"DisputeResolved",
 			"report_id", strconv.FormatUint(reportID, 10),
 			"bounty_id", strconv.FormatUint(bounty.ID, 10),
 			"hacker", report.Hacker.String(),
-			"payout_ugnot", strconv.FormatInt(payoutAmount, 10),
+			"payout_ugnot", strconv.FormatInt(additionalPayout, 10),
+			"total_award_ugnot", strconv.FormatInt(report.PaidAmount, 10),
 		)
 	} else if rejections >= JudgeQuorum {
 		dispute.Status = DisputeStatusRejected
-		report.Status = ReportStatusRejected
+		if dispute.IsEscalation {
+			// Judges upheld the protocol's original severity downgrade — preserve Paid status & Paid On Time
+			report.Status = ReportStatusPaid
+		} else {
+			report.Status = ReportStatusRejected
+		}
 
 		chain.Emit(
 			"DisputeRejected",
@@ -466,6 +531,18 @@ func GetJudges() [JudgeCount]address {
 	return judges
 }
 
+func GetJudgeHistory() []JudgeChangeRecord {
+	return judgeHistory
+}
+
+func GetJudgeVoteCount(judge address) uint64 {
+	return judgeVoteCounts[judge]
+}
+
+func GetAdmin() address {
+	return admin
+}
+
 func TotalLockedUGNOT() int64 {
 	var total int64
 	for _, b := range bounties {
@@ -496,6 +573,15 @@ func isJudge(addr address) bool {
 func hasActiveDispute(bountyID uint64) bool {
 	for _, r := range reportsByBounty[bountyID] {
 		if d, ok := disputesByReport[r.ID]; ok && d.Status == DisputeStatusOpen {
+			return true
+		}
+	}
+	return false
+}
+
+func hasAnyOpenDispute() bool {
+	for _, d := range disputesByReport {
+		if d.Status == DisputeStatusOpen {
 			return true
 		}
 	}

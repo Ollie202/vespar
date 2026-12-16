@@ -385,7 +385,9 @@ export default function App() {
           : b
       ),
       reports: prev.reports.map((r) =>
-        r.id === reportID ? { ...r, status: 'Paid', paidAmount: amount, paidAmountUsd: frozenUsd } : r
+        r.id === reportID
+          ? { ...r, status: 'Paid', paidAmount: amount, paidAmountUsd: frozenUsd, paidAt: Math.floor(Date.now() / 1000) }
+          : r
       ),
       disputes: prev.disputes[reportID]
         ? {
@@ -411,7 +413,17 @@ export default function App() {
   const handleRevealAndDispute = async (reportID, reportText, salt) => {
     const report = state.reports.find((r) => r.id === reportID)
     if (!report) throw new Error('Report not found')
+    if (state.disputes[reportID]) throw new Error('This report has already been disputed')
     if (!reportText.trim()) throw new Error('Report text cannot be empty')
+    const isEscalation = report.status === 'Paid'
+    if (isEscalation) {
+      const nowSec = Math.floor(Date.now() / 1000)
+      if (!report.paidAt || nowSec > report.paidAt + WITHDRAW_TIMELOCK_SEC) {
+        throw new Error('7-day severity escalation window has expired')
+      }
+    } else if (report.status !== 'COMMITTED') {
+      throw new Error('Report cannot be disputed in its current status')
+    }
     const computed = await sha256Hex(reportText + salt)
     if (computed !== report.commitHash) {
       throw new Error('Commit hash mismatch: sha256(reportText + salt) does not match stored commitHash')
@@ -430,6 +442,8 @@ export default function App() {
       revealedText: reportText,
       status: 'OPEN',
       resolvedPayout: 0,
+      priorPaid: isEscalation ? report.paidAmount : 0,
+      isEscalation,
       votes: {},
     }
     upsertDisputeToSupabase(newDispute)
@@ -452,8 +466,17 @@ export default function App() {
     if (!dispute || dispute.status !== 'OPEN') throw new Error('Dispute is not open')
     const voter = connected && walletMode === 'adena' ? walletAddr : judgeAddr
     if (dispute.votes[voter]) throw new Error('This judge has already voted on this dispute')
-    if (approve && (payoutAmount <= 0 || payoutAmount > bounty.lockedAmount)) {
-      throw new Error('Payout must be positive and within locked bounty balance')
+
+    const priorPaid = dispute.isEscalation ? dispute.priorPaid || 0 : 0
+    const additionalPayout = approve ? payoutAmount - priorPaid : 0
+    if (approve) {
+      if (payoutAmount <= 0) throw new Error('Payout must be positive')
+      if (dispute.isEscalation && payoutAmount <= priorPaid) {
+        throw new Error('Approved total payout must exceed prior paid amount')
+      }
+      if (additionalPayout > bounty.lockedAmount) {
+        throw new Error('Payout exceeds locked bounty balance')
+      }
     }
     if (connected && walletMode === 'adena') {
       await executeAdenaCall({
@@ -470,21 +493,29 @@ export default function App() {
       const rejections = Object.values(updatedVotes).filter((v) => !v.approve).length
 
       if (approvals >= 2) {
-        const frozenUsd = ugnotToUsd(payoutAmount, priceUsd)
+        const deltaUsd = ugnotToUsd(additionalPayout, priceUsd)
+        const nextOwnerPaid = curDisp.isEscalation
+          ? Math.max(0, (prev.ownerPaidOnTime[bounty.owner] || 0) - 1)
+          : prev.ownerPaidOnTime[bounty.owner] || 0
         return {
           ...prev,
           bounties: prev.bounties.map((b) =>
             b.id === bounty.id
               ? {
                   ...b,
-                  lockedAmount: b.lockedAmount - payoutAmount,
-                  status: b.lockedAmount - payoutAmount === 0 ? 'CLOSED' : b.status,
+                  lockedAmount: b.lockedAmount - additionalPayout,
+                  status: b.lockedAmount - additionalPayout === 0 ? 'CLOSED' : b.status,
                 }
               : b
           ),
           reports: prev.reports.map((r) =>
             r.id === reportID
-              ? { ...r, status: 'RESOLVED', paidAmount: payoutAmount, paidAmountUsd: frozenUsd }
+              ? {
+                  ...r,
+                  status: 'RESOLVED',
+                  paidAmount: priorPaid + additionalPayout,
+                  paidAmountUsd: (r.paidAmountUsd || 0) + deltaUsd,
+                }
               : r
           ),
           disputes: {
@@ -493,16 +524,20 @@ export default function App() {
               ...curDisp,
               votes: updatedVotes,
               status: 'RESOLVED',
-              resolvedPayout: payoutAmount,
+              resolvedPayout: additionalPayout,
             },
+          },
+          ownerPaidOnTime: {
+            ...prev.ownerPaidOnTime,
+            [bounty.owner]: nextOwnerPaid,
           },
           hackerEarnings: {
             ...prev.hackerEarnings,
-            [report.hacker]: (prev.hackerEarnings[report.hacker] || 0) + payoutAmount,
+            [report.hacker]: (prev.hackerEarnings[report.hacker] || 0) + additionalPayout,
           },
           hackerEarningsUsd: {
             ...prev.hackerEarningsUsd,
-            [report.hacker]: (prev.hackerEarningsUsd?.[report.hacker] || 0) + frozenUsd,
+            [report.hacker]: (prev.hackerEarningsUsd?.[report.hacker] || 0) + deltaUsd,
           },
         }
       }
@@ -510,7 +545,9 @@ export default function App() {
       if (rejections >= 2) {
         return {
           ...prev,
-          reports: prev.reports.map((r) => (r.id === reportID ? { ...r, status: 'REJECTED' } : r)),
+          reports: prev.reports.map((r) =>
+            r.id === reportID ? { ...r, status: curDisp.isEscalation ? 'Paid' : 'REJECTED' } : r
+          ),
           disputes: {
             ...prev.disputes,
             [reportID]: { ...curDisp, votes: updatedVotes, status: 'REJECTED' },
