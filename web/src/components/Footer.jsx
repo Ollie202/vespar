@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { ArrowRight, ExternalLink, Github, Globe } from 'lucide-react'
-import { GNOWEB_URL, VESPAR_GITHUB_URL, VESPAR_X_URL, REALM_PATH } from '../lib/vesparClient'
-import { subscribeAlertEmail } from '../lib/supabase'
+import { GNOWEB_URL, VESPAR_GITHUB_URL, VESPAR_X_URL } from '../lib/vesparClient'
+import { sendAlertRequest, subscribeAlertEmail } from '../lib/supabase'
 
 function XSocialIcon({ className = 'w-4 h-4' }) {
   return (
@@ -13,14 +13,33 @@ function XSocialIcon({ className = 'w-4 h-4' }) {
 
 export function Footer({ onNavigate, onOpenDocs, onOpenCreate }) {
   const [email, setEmail] = useState('')
-  const [subscribed, setSubscribed] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [statusMsg, setStatusMsg] = useState(null)
 
-  const handleSubscribe = (e) => {
+  const handleSubscribe = async (e) => {
     e.preventDefault()
-    if (!email.trim()) return
-    subscribeAlertEmail(email.trim())
-    setSubscribed(true)
-    setEmail('')
+    const trimmed = email.trim()
+    if (!trimmed) return
+    setSubmitting(true)
+    setStatusMsg(null)
+    try {
+      const apiRes = await sendAlertRequest({ action: 'subscribe', email: trimmed })
+      if (!apiRes?.saved) {
+        await subscribeAlertEmail(trimmed)
+      }
+      setStatusMsg(
+        apiRes?.emailSent
+          ? 'Subscribed! Check your inbox for your Vespar welcome alert.'
+          : 'Subscribed to Vespar security alerts.'
+      )
+      setEmail('')
+    } catch {
+      await subscribeAlertEmail(trimmed)
+      setStatusMsg('Subscribed to Vespar security alerts.')
+      setEmail('')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -40,10 +59,6 @@ export function Footer({ onNavigate, onOpenDocs, onOpenCreate }) {
             <p className="text-xs text-zinc-400 leading-relaxed max-w-xs">
               Trustless bug bounty escrow on Gno.land.
             </p>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.04] border border-white/10 text-[11px] font-mono text-zinc-300">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-              {REALM_PATH}
-            </div>
             <div className="flex items-center gap-2.5 pt-1">
               <a
                 href={VESPAR_X_URL}
@@ -176,21 +191,22 @@ export function Footer({ onNavigate, onOpenDocs, onOpenCreate }) {
                 value={email}
                 onChange={(e) => {
                   setEmail(e.target.value)
-                  setSubscribed(false)
+                  setStatusMsg(null)
                 }}
                 placeholder="you@protocol.xyz"
                 className="w-full h-10 pl-4 pr-11 rounded-full bg-white/[0.04] border border-white/15 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-white/40 transition"
               />
               <button
                 type="submit"
+                disabled={submitting}
                 aria-label="Subscribe to alerts"
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-white text-black flex items-center justify-center hover:bg-[#E8FF2A] transition cursor-pointer"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-white text-black flex items-center justify-center hover:bg-[#E8FF2A] disabled:opacity-50 transition cursor-pointer"
               >
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </form>
-            {subscribed && (
-              <p className="text-[11px] text-[#E8FF2A]">Subscribed to Vespar security alerts.</p>
+            {statusMsg && (
+              <p className="text-[11px] text-[#E8FF2A]">{statusMsg}</p>
             )}
           </div>
         </div>

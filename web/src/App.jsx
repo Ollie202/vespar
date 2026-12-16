@@ -48,6 +48,9 @@ import {
   ugnotToUsd,
 } from './lib/vesparClient'
 import {
+  fetchProfileFromSupabase,
+  fetchVesparStateFromSupabase,
+  sendAlertRequest,
   syncProfileToSupabase,
   upsertBountyToSupabase,
   upsertDisputeToSupabase,
@@ -90,12 +93,44 @@ export default function App() {
   const walletMenuRef = useRef(null)
   const filterMenuRef = useRef(null)
 
-  // Clear legacy cached profiles once + verify Onyx Testnet realm + fetch live GNOT/USD price every 5 minutes
+  // Clear legacy cached profiles once + hydrate Supabase persistence + verify Onyx Testnet realm + poll live GNOT/USD
   useEffect(() => {
     clearLegacyProfileCache()
     let cancelled = false
     queryOnyxRender('').then((md) => {
       if (!cancelled && md && md.includes('Vespar')) setOnyxLive(true)
+    })
+    fetchVesparStateFromSupabase().then((remote) => {
+      if (cancelled || !remote) return
+      // Hydrate any saved public profiles into localStorage cache so names/avatars render everywhere
+      Object.entries(remote.profiles || {}).forEach(([addr, meta]) => {
+        if (!hasSavedProfile(addr) && meta?.displayName) {
+          saveProfileMeta(addr, meta)
+        }
+      })
+      if (remote.bounties.length === 0 && remote.reports.length === 0) return
+      setState((prev) => {
+        const bountyMap = new Map(prev.bounties.map((b) => [b.id, b]))
+        remote.bounties.forEach((b) => bountyMap.set(b.id, b))
+        const mergedBounties = Array.from(bountyMap.values()).sort((a, b) => b.createdAt - a.createdAt)
+
+        const reportMap = new Map(prev.reports.map((r) => [r.id, r]))
+        remote.reports.forEach((r) => reportMap.set(r.id, r))
+        const mergedReports = Array.from(reportMap.values()).sort((a, b) => a.id - b.id)
+
+        const mergedDisputes = { ...prev.disputes, ...remote.disputes }
+        const maxBountyId = mergedBounties.reduce((m, b) => Math.max(m, b.id), 0)
+        const maxReportId = mergedReports.reduce((m, r) => Math.max(m, r.id), 0)
+
+        return {
+          ...prev,
+          bounties: mergedBounties,
+          reports: mergedReports,
+          disputes: mergedDisputes,
+          nextBountyID: Math.max(prev.nextBountyID, maxBountyId + 1),
+          nextReportID: Math.max(prev.nextReportID, maxReportId + 1),
+        }
+      })
     })
     const refreshPrice = () => {
       fetchLiveGnotPriceUsd().then((p) => {
@@ -178,11 +213,19 @@ export default function App() {
     }
   }
 
-  const finishWalletSignIn = (addr, mode) => {
-    const alreadyExists = hasSavedProfile(addr)
+  const finishWalletSignIn = async (addr, mode) => {
+    let alreadyExists = hasSavedProfile(addr)
     setWalletError('')
     setWalletMenuOpen(false)
     setMobileMenuOpen(false)
+
+    if (!alreadyExists) {
+      const remoteProfile = await fetchProfileFromSupabase(addr)
+      if (remoteProfile?.displayName) {
+        saveProfileMeta(addr, remoteProfile)
+        alreadyExists = true
+      }
+    }
 
     if (!alreadyExists) {
       // Do NOT sign in or create a default profile until they complete signup
@@ -312,6 +355,35 @@ export default function App() {
       setProfileVersion((v) => v + 1)
     }
 
+    const updatedVotesPreview = { ...dispute.votes, [voter]: { approve, payoutAmount } }
+    const previewApprovals = Object.values(updatedVotesPreview).filter((v) => v.approve).length
+    const previewRejections = Object.values(updatedVotesPreview).filter((v) => !v.approve).length
+    if (previewApprovals >= 2) {
+      const deltaUsd = ugnotToUsd(additionalPayout, priceUsd)
+      upsertBountyToSupabase({
+        ...bounty,
+        lockedAmount: bounty.lockedAmount - additionalPayout,
+        status: bounty.lockedAmount - additionalPayout === 0 ? 'CLOSED' : bounty.status,
+      })
+      upsertReportToSupabase({
+        ...report,
+        status: 'RESOLVED',
+        paidAmount: priorPaid + additionalPayout,
+        paidAmountUsd: (report.paidAmountUsd || 0) + deltaUsd,
+      })
+      upsertDisputeToSupabase({
+        ...dispute,
+        votes: updatedVotesPreview,
+        status: 'RESOLVED',
+        resolvedPayout: additionalPayout,
+      })
+    } else if (previewRejections >= 2) {
+      upsertReportToSupabase({ ...report, status: dispute.isEscalation ? 'Paid' : 'REJECTED' })
+      upsertDisputeToSupabase({ ...dispute, votes: updatedVotesPreview, status: 'REJECTED' })
+    } else {
+      upsertDisputeToSupabase({ ...dispute, votes: updatedVotesPreview })
+    }
+
     setState((prev) => {
       const id = prev.nextBountyID
       const newBounty = {
@@ -339,6 +411,28 @@ export default function App() {
         bounties: [newBounty, ...prev.bounties],
       }
     })
+
+    // Broadcast alert email to all subscribed researchers (includes protocol name + locked $USD/GNOT pool)
+    const ownerProfile = effectiveAddr ? loadProfileMeta(effectiveAddr) : null
+    const companyName =
+      ownerProfile?.displayName && !ownerProfile.displayName.startsWith('Hunter ')
+        ? ownerProfile.displayName
+        : title
+    sendAlertRequest({
+      action: 'bounty_launched',
+      bounty: {
+        title,
+        companyName,
+        category,
+        lockedUsd: formatUSD(ugnotToUsd(lockedAmount, priceUsd)),
+        lockedGnot: formatGNOT(lockedAmount),
+        severityTiers,
+        githubUrl: githubUrl || '',
+        websiteUrl: websiteUrl || '',
+        realmTarget: realmTarget || '',
+      },
+    })
+
     showToast(
       upgradeToOwner
         ? `Protocol verified! "${title}" live with ${formatUSD(ugnotToUsd(lockedAmount, priceUsd))} locked`
@@ -376,6 +470,35 @@ export default function App() {
         args: [bountyID, commitHash],
       })
     }
+    const updatedVotesPreview = { ...dispute.votes, [voter]: { approve, payoutAmount } }
+    const previewApprovals = Object.values(updatedVotesPreview).filter((v) => v.approve).length
+    const previewRejections = Object.values(updatedVotesPreview).filter((v) => !v.approve).length
+    if (previewApprovals >= 2) {
+      const deltaUsd = ugnotToUsd(additionalPayout, priceUsd)
+      upsertBountyToSupabase({
+        ...bounty,
+        lockedAmount: bounty.lockedAmount - additionalPayout,
+        status: bounty.lockedAmount - additionalPayout === 0 ? 'CLOSED' : bounty.status,
+      })
+      upsertReportToSupabase({
+        ...report,
+        status: 'RESOLVED',
+        paidAmount: priorPaid + additionalPayout,
+        paidAmountUsd: (report.paidAmountUsd || 0) + deltaUsd,
+      })
+      upsertDisputeToSupabase({
+        ...dispute,
+        votes: updatedVotesPreview,
+        status: 'RESOLVED',
+        resolvedPayout: additionalPayout,
+      })
+    } else if (previewRejections >= 2) {
+      upsertReportToSupabase({ ...report, status: dispute.isEscalation ? 'Paid' : 'REJECTED' })
+      upsertDisputeToSupabase({ ...dispute, votes: updatedVotesPreview, status: 'REJECTED' })
+    } else {
+      upsertDisputeToSupabase({ ...dispute, votes: updatedVotesPreview })
+    }
+
     setState((prev) => {
       if (prev.reports.some((r) => r.bountyID === bountyID && r.commitHash === commitHash)) {
         return prev
@@ -415,22 +538,31 @@ export default function App() {
       })
     }
     const frozenUsd = ugnotToUsd(amount, priceUsd)
+    const updatedBounty = {
+      ...bounty,
+      lockedAmount: bounty.lockedAmount - amount,
+      status: bounty.lockedAmount - amount === 0 ? 'CLOSED' : bounty.status,
+    }
+    const updatedReport = {
+      ...report,
+      status: 'Paid',
+      paidAmount: amount,
+      paidAmountUsd: frozenUsd,
+      paidAt: Math.floor(Date.now() / 1000),
+    }
+    upsertBountyToSupabase(updatedBounty)
+    upsertReportToSupabase(updatedReport)
+    if (state.disputes[reportID]) {
+      upsertDisputeToSupabase({
+        ...state.disputes[reportID],
+        status: 'RESOLVED',
+        resolvedPayout: amount,
+      })
+    }
     setState((prev) => ({
       ...prev,
-      bounties: prev.bounties.map((b) =>
-        b.id === bounty.id
-          ? {
-              ...b,
-              lockedAmount: b.lockedAmount - amount,
-              status: b.lockedAmount - amount === 0 ? 'CLOSED' : b.status,
-            }
-          : b
-      ),
-      reports: prev.reports.map((r) =>
-        r.id === reportID
-          ? { ...r, status: 'Paid', paidAmount: amount, paidAmountUsd: frozenUsd, paidAt: Math.floor(Date.now() / 1000) }
-          : r
-      ),
+      bounties: prev.bounties.map((b) => (b.id === bounty.id ? updatedBounty : b)),
+      reports: prev.reports.map((r) => (r.id === reportID ? updatedReport : r)),
       disputes: prev.disputes[reportID]
         ? {
             ...prev.disputes,
@@ -528,6 +660,35 @@ export default function App() {
       })
     }
 
+    const updatedVotesPreview = { ...dispute.votes, [voter]: { approve, payoutAmount } }
+    const previewApprovals = Object.values(updatedVotesPreview).filter((v) => v.approve).length
+    const previewRejections = Object.values(updatedVotesPreview).filter((v) => !v.approve).length
+    if (previewApprovals >= 2) {
+      const deltaUsd = ugnotToUsd(additionalPayout, priceUsd)
+      upsertBountyToSupabase({
+        ...bounty,
+        lockedAmount: bounty.lockedAmount - additionalPayout,
+        status: bounty.lockedAmount - additionalPayout === 0 ? 'CLOSED' : bounty.status,
+      })
+      upsertReportToSupabase({
+        ...report,
+        status: 'RESOLVED',
+        paidAmount: priorPaid + additionalPayout,
+        paidAmountUsd: (report.paidAmountUsd || 0) + deltaUsd,
+      })
+      upsertDisputeToSupabase({
+        ...dispute,
+        votes: updatedVotesPreview,
+        status: 'RESOLVED',
+        resolvedPayout: additionalPayout,
+      })
+    } else if (previewRejections >= 2) {
+      upsertReportToSupabase({ ...report, status: dispute.isEscalation ? 'Paid' : 'REJECTED' })
+      upsertDisputeToSupabase({ ...dispute, votes: updatedVotesPreview, status: 'REJECTED' })
+    } else {
+      upsertDisputeToSupabase({ ...dispute, votes: updatedVotesPreview })
+    }
+
     setState((prev) => {
       const curDisp = prev.disputes[reportID]
       const updatedVotes = { ...curDisp.votes, [voter]: { approve, payoutAmount } }
@@ -608,14 +769,19 @@ export default function App() {
   }
 
   const handleRequestWithdraw = async (bountyID) => {
+    const bounty = state.bounties.find((b) => b.id === bountyID)
     if (connected && walletMode === 'adena') {
       await executeAdenaCall({ caller: walletAddr, func: 'RequestWithdraw', args: [bountyID] })
+    }
+    const nowSec = Math.floor(Date.now() / 1000)
+    if (bounty) {
+      upsertBountyToSupabase({ ...bounty, status: 'WITHDRAW_PENDING', withdrawRequestedAt: nowSec })
     }
     setState((prev) => ({
       ...prev,
       bounties: prev.bounties.map((b) =>
         b.id === bountyID
-          ? { ...b, status: 'WITHDRAW_PENDING', withdrawRequestedAt: Math.floor(Date.now() / 1000) }
+          ? { ...b, status: 'WITHDRAW_PENDING', withdrawRequestedAt: nowSec }
           : b
       ),
     }))
@@ -639,6 +805,7 @@ export default function App() {
     if (connected && walletMode === 'adena') {
       await executeAdenaCall({ caller: walletAddr, func: 'ExecuteWithdraw', args: [bountyID] })
     }
+    upsertBountyToSupabase({ ...bounty, lockedAmount: 0, status: 'CLOSED' })
     setState((prev) => ({
       ...prev,
       bounties: prev.bounties.map((b) =>
@@ -1307,6 +1474,7 @@ export default function App() {
           state={state}
           onBack={() => navigate('home')}
           onSelectBounty={openBountyPage}
+          onSelectProfile={openPublicProfile}
         />
       )}
 

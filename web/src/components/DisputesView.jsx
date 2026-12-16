@@ -1,8 +1,8 @@
 import React, { useState } from 'react'
 import { ArrowLeft, Check, Copy, ExternalLink, Gavel, History, Lock, ShieldAlert, ShieldCheck } from 'lucide-react'
-import { GNOWEB_URL, formatGNOT, shortenAddr } from '../lib/vesparClient'
+import { GNOWEB_URL, formatGNOT, loadProfileMeta, shortenAddr } from '../lib/vesparClient'
 
-export function DisputesView({ state, onBack, onSelectBounty }) {
+export function DisputesView({ state, onBack, onSelectBounty, onSelectProfile }) {
   const [filter, setFilter] = useState('ALL')
   const [copiedJudge, setCopiedJudge] = useState('')
   const allDisputes = Object.values(state.disputes)
@@ -189,7 +189,17 @@ export function DisputesView({ state, onBack, onSelectBounty }) {
 
                   <div className="mt-4 pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div className="text-zinc-400">
-                      Researcher: <span className="font-mono text-zinc-200">{shortenAddr(d.hacker)}</span>
+                      Researcher:{' '}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          onSelectProfile?.(d.hacker)
+                        }}
+                        className="font-bold text-zinc-200 hover:text-[#E8FF2A] transition cursor-pointer"
+                      >
+                        {loadProfileMeta(d.hacker)?.displayName || shortenAddr(d.hacker)}
+                      </button>
                     </div>
                     <div className="flex items-center gap-3">
                       <span className="text-purple-300 font-semibold">{approvals}/3 Approved</span>

@@ -159,7 +159,9 @@ export function CreateBountyModal({
       return t.startsWith('http://') || t.startsWith('https://') ? t : `https://${t}`
     }
 
-    const formattedTiers = `Critical: ${formatUSD(criticalUsd)} | High: ${formatUSD(highUsd)} | Medium: ${formatUSD(mediumUsd)} | Low: ${formatUSD(lowUsd)}`
+    const estSlots = (reward, share) =>
+      reward > 0 ? Math.max(1, Math.floor((parsedUsd * share) / reward)) : 1
+    const formattedTiers = `Critical: ${formatUSD(criticalUsd)} (${estSlots(criticalUsd, 0.4)} slots) | High: ${formatUSD(highUsd)} (${estSlots(highUsd, 0.3)} slots) | Medium: ${formatUSD(mediumUsd)} (${estSlots(mediumUsd, 0.2)} slots) | Low: ${formatUSD(lowUsd)} (${estSlots(lowUsd, 0.1)} slots)`
 
     setSubmitting(true)
     try {
