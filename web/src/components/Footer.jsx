@@ -115,10 +115,10 @@ export function Footer({ onNavigate, onOpenDocs, onOpenCreate }) {
               <li>
                 <button
                   type="button"
-                  onClick={() => onNavigate('disputes')}
+                  onClick={() => onNavigate('disclosures')}
                   className="hover:text-white transition cursor-pointer"
                 >
-                  Arbitration & Disputes
+                  Security Disclosures
                 </button>
               </li>
               <li>

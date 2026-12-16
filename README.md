@@ -13,7 +13,8 @@
 ## Live Deployments
 
 - **Live Web App (Vercel):** https://vespar.vercel.app
-- **Onyx Testnet Escrow Realm (`onyx-1`):** https://onyx.testnets.gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vespar
+- **Onyx Testnet Escrow Realm (`onyx-1`, v2):** https://onyx.testnets.gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/v2/vespar
+- **Onyx Testnet Judge Audit Log (`:judges`):** https://onyx.testnets.gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/v2/vespar:judges
 - **Onyx Testnet `vesparseal` Package (`onyx-1`):** https://onyx.testnets.gno.land/p/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vesparseal
 - **GitHub Repository:** https://github.com/Ollie202/vespar
 
@@ -21,7 +22,7 @@
 | Package | On-Chain Path | Block Height | TX Hash |
 | --- | --- | --- | --- |
 | `p/vesparseal` | `gno.land/p/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vesparseal` | `1892691` | `wzDTNLN0qnZy9z1Zv69XO5gaLdQ39zVpSDhQ/yJ2ibE=` |
-| `r/vespar` | `gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vespar` | `1892713` | `lcM+HniyPLU8Bs7LCDgC+14CGZFNUK79xozundokk/k=` |
+| `r/vespar` (v2) | `gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/v2/vespar` | `1910227` | `VMmpG4VrUkTB9GyEeAGFet6S3HMUVSWLvW0gjEb8tVw=` |
 
 ---
 

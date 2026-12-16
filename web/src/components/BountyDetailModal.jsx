@@ -98,6 +98,8 @@ export function BountyDetailModal({
   const [pocLink, setPocLink] = useState('')
   const [secretSalt, setSecretSalt] = useState(() => randomSalt())
   const [computedHash, setComputedHash] = useState('')
+  const [showSeverityGuide, setShowSeverityGuide] = useState(false)
+  const [agreedEmbargo, setAgreedEmbargo] = useState(true)
 
   // Approve & Pay state
   const payableReports = reports.filter((r) => r.status === 'COMMITTED' || r.status === 'DISPUTED')
@@ -210,7 +212,8 @@ export function BountyDetailModal({
     profile: currentProfile,
     validPaidCount: connected ? slotStatus.validPaid : 0,
   })
-  const canCommitReport = Boolean(computedHash) && slotStatus.slotsLeft > 0 && !trustScore.isBlocked
+  const canCommitReport =
+    Boolean(computedHash) && agreedEmbargo && slotStatus.slotsLeft > 0 && !trustScore.isBlocked
 
   const runAction = async (fn, successMsg) => {
     setFeedback(null)
@@ -404,8 +407,8 @@ export function BountyDetailModal({
                   { id: 'submit', label: 'Submit Bug Report', icon: Hash },
                   { id: 'reports', label: `Reports (${reports.length})`, icon: FileText },
                   { id: 'pay', label: 'Approve & Pay', icon: CheckCircle2 },
-                  { id: 'dispute', label: 'Reveal & Dispute', icon: ShieldAlert },
-                  { id: 'judge', label: 'Judge Vote', icon: Gavel },
+                  { id: 'dispute', label: 'Private Mediation', icon: ShieldAlert },
+                  { id: 'judge', label: 'Council Review', icon: Gavel },
                 ].map((tab) => {
                   const Icon = tab.icon
                   return (
@@ -566,25 +569,57 @@ export function BountyDetailModal({
                     <strong className="text-white">Never open a public GitHub PR</strong> — that leaks the exploit. Fill out your report below; Vespar hashes it locally with <strong className="text-white">SHA-256</strong> and anchors only the proof on-chain.
                   </p>
 
-                  {/* Proposed Severity */}
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 mr-1">
-                      Proposed Severity:
-                    </span>
-                    {SEVERITIES.map((s) => (
+                  {/* Proposed Severity + Impact-Based Classification Guide (Immunefi Standard) */}
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 mr-1">
+                          Proposed Severity:
+                        </span>
+                        {SEVERITIES.map((s) => (
+                          <button
+                            key={s.id}
+                            type="button"
+                            onClick={() => setSeverity(s.id)}
+                            className={`px-3.5 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
+                              severity === s.id
+                                ? s.cls
+                                : 'bg-white/[0.04] text-zinc-400 border-white/10 hover:text-white'
+                            }`}
+                          >
+                            {s.id}
+                          </button>
+                        ))}
+                      </div>
                       <button
-                        key={s.id}
                         type="button"
-                        onClick={() => setSeverity(s.id)}
-                        className={`px-3.5 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
-                          severity === s.id
-                            ? s.cls
-                            : 'bg-white/[0.04] text-zinc-400 border-white/10 hover:text-white'
-                        }`}
+                        onClick={() => setShowSeverityGuide((v) => !v)}
+                        className="text-[11px] font-semibold text-zinc-400 hover:text-[#E8FF2A] underline decoration-white/20 underline-offset-2 transition cursor-pointer"
                       >
-                        {s.id}
+                        {showSeverityGuide ? 'Hide Severity Guide' : 'Severity Guide'}
                       </button>
-                    ))}
+                    </div>
+
+                    {showSeverityGuide && (
+                      <div className="rounded-2xl bg-black/60 border border-white/10 p-3.5 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[11px]">
+                        <div>
+                          <span className="font-bold text-rose-300">Critical:</span>{' '}
+                          <span className="text-zinc-400">Direct theft or permanent freezing of user/escrow funds, or unauthorized minting.</span>
+                        </div>
+                        <div>
+                          <span className="font-bold text-amber-300">High:</span>{' '}
+                          <span className="text-zinc-400">Theft of unclaimed yield, governance/quorum hijack, or broken core invariant math.</span>
+                        </div>
+                        <div>
+                          <span className="font-bold text-sky-300">Medium:</span>{' '}
+                          <span className="text-zinc-400">Temporary fund lock, fee bypass, griefing attacks, or contract DoS.</span>
+                        </div>
+                        <div>
+                          <span className="font-bold text-emerald-300">Low:</span>{' '}
+                          <span className="text-zinc-400">Minor rounding discrepancy, edge-case state mismatch, or logic flaw without fund loss.</span>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {/* Title + Affected Target */}
@@ -631,6 +666,19 @@ export function BountyDetailModal({
                       className="w-full h-11 pl-9 pr-3 rounded-xl bg-black/50 border border-white/15 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#E8FF2A]"
                     />
                   </div>
+
+                  {/* Coordinated Disclosure & Safe Harbor Embargo Checkbox */}
+                  <label className="flex items-start gap-2.5 rounded-xl bg-white/[0.025] border border-white/10 p-3 text-[11px] text-zinc-400 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={agreedEmbargo}
+                      onChange={(e) => setAgreedEmbargo(e.target.checked)}
+                      className="mt-0.5 accent-[#E8FF2A] rounded cursor-pointer"
+                    />
+                    <span className="leading-snug">
+                      <strong className="text-zinc-200">Coordinated Disclosure &amp; Embargo:</strong> I agree to keep this vulnerability private during remediation and never disclose an unpatched exploit publicly (program rules act as law).
+                    </span>
+                  </label>
 
                   {/* Secret Salt + Commit Button */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -805,11 +853,15 @@ export function BountyDetailModal({
                 </div>
               )}
 
-              {/* Tab 4: Reveal & Dispute / 7-Day Anti-Lowball Escalation */}
+              {/* Tab 4: Private Mediation / 7-Day Anti-Lowball Escalation */}
               {activeTab === 'dispute' && (
                 <div className="space-y-3">
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.05] border border-white/10 text-[10px] font-bold uppercase tracking-wider text-zinc-300">
+                    <Lock className="w-3 h-3 text-[#E8FF2A]" />
+                    Private Mediation · Visible only to Researcher, Protocol &amp; 3-Judge Council
+                  </div>
                   <p className="text-xs text-zinc-400">
-                    If a protocol <strong className="text-white">ghosts you</strong> or <strong className="text-white">unfairly lowballs your severity</strong> within 7 days of payout, reveal your exact original report + salt. <code className="text-zinc-200">RevealAndDispute</code> verifies <code className="text-zinc-200">sha256(text + salt)</code> on-chain and escalates to the 3 judges.
+                    If <strong className="text-white">{ownerCompanyName}</strong> ghosts you or <strong className="text-white">unfairly lowballs your severity</strong> within 7 days of payout, request mediation by revealing your exact original report + salt. <code className="text-zinc-200">RevealAndDispute</code> verifies <code className="text-zinc-200">sha256(text + salt)</code> on-chain and escalates privately to the Security Council.
                   </p>
                   {disputableReports.length === 0 ? (
                     <div className="text-xs text-zinc-500">No committed or recently paid reports available to dispute on this bounty.</div>

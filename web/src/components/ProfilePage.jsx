@@ -387,7 +387,7 @@ export function ProfilePage({
             {[
               { id: 'submissions', label: `My Submissions (${myReports.length})` },
               { id: 'bounties', label: `My Bounties (${myBounties.length})` },
-              { id: 'disputes', label: `${isJudge ? 'Judge Queue' : 'My Disputes'} (${myDisputes.length})` },
+              { id: 'disputes', label: `${isJudge ? 'Council Queue' : 'Private Mediations'} (${myDisputes.length})` },
             ].map((t) => (
               <button
                 key={t.id}
@@ -509,9 +509,14 @@ export function ProfilePage({
 
           {activeTab === 'disputes' && (
             <div className="space-y-3">
+              <div className="rounded-2xl bg-white/[0.03] border border-white/10 px-4 py-3 text-xs text-zinc-400 flex items-center justify-between gap-2">
+                <span>
+                  <strong className="text-white">Private Mediation Channel:</strong> Active mediations are hidden from public feeds and visible only to the submitting researcher, protocol owner, and seated 3-judge council.
+                </span>
+              </div>
               {myDisputes.length === 0 ? (
                 <div className="rounded-3xl border border-dashed border-white/15 p-10 text-center text-xs text-zinc-500">
-                  No disputes associated with this address.
+                  No private mediations associated with this address.
                 </div>
               ) : (
                 myDisputes.map((d) => {

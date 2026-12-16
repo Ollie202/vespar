@@ -9,13 +9,13 @@ export const NETWORK_CONFIG = {
   gnowebBaseUrl: 'https://onyx.testnets.gno.land',
   realmPath:
     import.meta.env.VITE_REALM_PATH ||
-    `gno.land/r/${DEPLOYER_ADDRESS}/vespar`,
+    `gno.land/r/${DEPLOYER_ADDRESS}/v2/vespar`,
   packagePath:
     import.meta.env.VITE_PACKAGE_PATH ||
     `gno.land/p/${DEPLOYER_ADDRESS}/vesparseal`,
   gnowebRealmUrl:
     import.meta.env.VITE_GNOWEB_URL ||
-    `https://onyx.testnets.gno.land/r/${DEPLOYER_ADDRESS}/vespar`,
+    `https://onyx.testnets.gno.land/r/${DEPLOYER_ADDRESS}/v2/vespar`,
 }
 
 // Feature Switches — flip ENFORCE_TRUST_SCORE_GATE to true (or set VITE_ENFORCE_TRUST_SCORE=true)

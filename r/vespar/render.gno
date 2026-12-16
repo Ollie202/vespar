@@ -8,7 +8,7 @@ import (
 	"gno.land/p/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vesparseal"
 )
 
-const realmWebPath = "/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vespar"
+const realmWebPath = "/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/v2/vespar"
 
 // Render serves the gnoweb Markdown UI for Vespar.
 //   - ""            -> Overview, resolved payout stats, and active bounties list

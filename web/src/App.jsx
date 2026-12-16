@@ -21,7 +21,7 @@ import { CreateBountyModal } from './components/CreateBountyModal'
 import { BountyDetailModal } from './components/BountyDetailModal'
 import { LeaderboardView } from './components/LeaderboardView'
 import { PublicProfileView } from './components/PublicProfileView'
-import { DisputesView } from './components/DisputesView'
+import { ActivityView } from './components/ActivityView'
 import { ProfilePage } from './components/ProfilePage'
 import { ProfileAvatar, ProfileSetupModal } from './components/ProfileSetupModal'
 import { Footer } from './components/Footer'
@@ -926,9 +926,9 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={() => navigate('disputes')}
+                onClick={() => navigate('disclosures')}
                 className={`transition cursor-pointer ${
-                  view === 'disputes'
+                  view === 'disclosures'
                     ? isLightHeader
                       ? 'text-[#2563EB]'
                       : 'text-[#E8FF2A]'
@@ -937,7 +937,7 @@ export default function App() {
                       : 'text-zinc-400 hover:text-white'
                 }`}
               >
-                Disputes
+                Disclosures
               </button>
               <button
                 type="button"
@@ -1154,7 +1154,7 @@ export default function App() {
             <div className="flex flex-col gap-1.5 text-sm font-semibold">
               {[
                 { key: 'home', label: 'Bounties' },
-                { key: 'disputes', label: 'Disputes' },
+                { key: 'disclosures', label: 'Disclosures' },
                 { key: 'leaderboard', label: 'Leaderboard' },
               ].map((item) => (
                 <button
@@ -1469,9 +1469,10 @@ export default function App() {
         />
       )}
 
-      {view === 'disputes' && (
-        <DisputesView
+      {view === 'disclosures' && (
+        <ActivityView
           state={state}
+          gnotPrice={gnotPrice}
           onBack={() => navigate('home')}
           onSelectBounty={openBountyPage}
           onSelectProfile={openPublicProfile}
