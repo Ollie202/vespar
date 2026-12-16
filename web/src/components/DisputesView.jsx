@@ -69,7 +69,7 @@ export function DisputesView({ state, onBack, onSelectBounty }) {
                   <div>
                     <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                       <span className="text-xs font-bold text-white">
-                        {b?.title || `Bounty #${d.bountyID}`} Â· Report #{d.reportID}
+                        {b?.title || `Bounty #${d.bountyID}`} · Report #{d.reportID}
                       </span>
                       <span
                         className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${

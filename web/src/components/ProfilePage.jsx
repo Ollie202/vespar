@@ -163,7 +163,7 @@ export function ProfilePage({
                     >
                       <Github className="w-3 h-3" /> {profile.github}
                       {profile.githubRepos > 0 && (
-                        <span className="text-zinc-500">Â· {profile.githubRepos} repos</span>
+                        <span className="text-zinc-500">· {profile.githubRepos} repos</span>
                       )}
                     </a>
                   )}
@@ -229,7 +229,7 @@ export function ProfilePage({
             </div>
           </div>
 
-          {/* Sandbox Role Switcher â€” Bug Hunter FIRST */}
+          {/* Sandbox Role Switcher — Bug Hunter FIRST */}
           {walletMode === 'demo' && (
             <div className="mt-6 pt-5 border-t border-white/10 flex flex-wrap items-center gap-2">
               <span className="text-[11px] font-semibold text-zinc-500 mr-1 inline-flex items-center gap-1">
@@ -286,7 +286,7 @@ export function ProfilePage({
           </div>
         </div>
 
-        {/* Activity Tabs â€” Submissions first since Bug Hunter is default */}
+        {/* Activity Tabs — Submissions first since Bug Hunter is default */}
         <div className="mt-8">
           <div className="flex flex-wrap gap-2 mb-5">
             {[
@@ -390,7 +390,7 @@ export function ProfilePage({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                        Bounty #{b.id} Â· {b.category}
+                        Bounty #{b.id} · {b.category}
                       </span>
                       <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300">
                         {b.status}
@@ -403,7 +403,7 @@ export function ProfilePage({
                         <span className="text-zinc-500 font-mono font-normal">({formatGNOT(b.lockedAmount)})</span>
                       </span>
                       <span className="text-zinc-400">
-                        {state.reports.filter((r) => r.bountyID === b.id).length} reports â†’
+                        {state.reports.filter((r) => r.bountyID === b.id).length} reports →
                       </span>
                     </div>
                   </div>
@@ -429,7 +429,7 @@ export function ProfilePage({
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                         <span className="text-sm font-bold text-white">
-                          {b?.title || `Bounty #${d.bountyID}`} Â· Report #{d.reportID}
+                          {b?.title || `Bounty #${d.bountyID}`} · Report #{d.reportID}
                         </span>
                         <span
                           className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${

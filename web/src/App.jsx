@@ -40,6 +40,7 @@ import {
   hasAdena,
   hasSavedProfile,
   loadProfileMeta,
+  queryOnyxRender,
   saveProfileMeta,
   sha256Hex,
   shortenAddr,
@@ -59,6 +60,7 @@ export default function App() {
     isLive: false,
     source: 'Reference',
   })
+  const [onyxLive, setOnyxLive] = useState(false)
 
   // Wallet & Profile state
   const [connected, setConnected] = useState(false)
@@ -85,10 +87,13 @@ export default function App() {
   const walletMenuRef = useRef(null)
   const filterMenuRef = useRef(null)
 
-  // Clear legacy v1/v2 cached profiles once + fetch live GNOT/USD price every 5 minutes
+  // Clear legacy cached profiles once + verify Onyx Testnet realm + fetch live GNOT/USD price every 5 minutes
   useEffect(() => {
     clearLegacyProfileCache()
     let cancelled = false
+    queryOnyxRender('').then((md) => {
+      if (!cancelled && md && md.includes('Vespar')) setOnyxLive(true)
+    })
     const refreshPrice = () => {
       fetchLiveGnotPriceUsd().then((p) => {
         if (!cancelled) setGnotPrice(p)
@@ -970,7 +975,7 @@ export default function App() {
             </div>
           </section>
 
-          {/* 2. ACTIVE BOUNTIES SECTION (DARK MODE â€” LANDSCAPE CARDS WITH $ USD VALUES) */}
+          {/* 2. ACTIVE BOUNTIES SECTION (DARK MODE — LANDSCAPE CARDS WITH $ USD VALUES) */}
           <section id="bounties" className="bg-dot-dark text-white py-14 md:py-18 px-4 sm:px-6 border-t border-white/10">
             <div className="max-w-6xl mx-auto">
               {/* Header Row */}
@@ -1135,7 +1140,8 @@ export default function App() {
                   rel="noreferrer"
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white/[0.06] hover:bg-white/12 border border-white/12 text-xs font-semibold text-zinc-200 transition self-start sm:self-auto"
                 >
-                  Inspect {REALM_PATH} <ExternalLink className="w-3.5 h-3.5" />
+                  {onyxLive && <span className="w-2 h-2 rounded-full bg-emerald-400" />}
+                  Inspect on Onyx ({REALM_PATH.split('/').slice(-1)[0]}) <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               </div>
 
@@ -1160,7 +1166,7 @@ export default function App() {
                     title: 'Honest Instant Payout',
                     icon: ShieldCheck,
                     accent: 'text-emerald-400',
-                    body: 'When a protocol verifies the finding, ApproveAndPay releases GNOT straight from escrow to the researcher and increments the protocolâ€™s on-chain Paid On Time score.',
+                    body: 'When a protocol verifies the finding, ApproveAndPay releases GNOT straight from escrow to the researcher and increments the protocol’s on-chain Paid On Time score.',
                   },
                   {
                     step: '04',

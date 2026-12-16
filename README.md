@@ -1,42 +1,80 @@
-# Vespar — Trustless Bug Hunter Escrow for Gno.land
+<p align="center">
+  <img src="web/public/logo.png" alt="Vespar Logo" width="96" />
+</p>
 
-**Vespar** is an on-chain bug bounty escrow built natively for **Gno.land** (`gno.land/r/vespar`). It eliminates rug pulls and ghosted vulnerability reports with a 7-day anti-rug withdrawal timelock, SHA-256 commit-reveal proofs, honest on-time reputation tracking, and 2-of-3 judge arbitration.
+<h1 align="center">Vespar — Trustless Bug Hunter Escrow for Gno.land</h1>
+
+<p align="center">
+  On-chain security escrow with SHA-256 commit-reveal proofs, a 7-day anti-rug withdrawal timelock, 2-of-3 judge arbitration, and embeddable <code>vesparseal</code> trust badges.
+</p>
+
+---
+
+## Live Deployments
+
+- **Live Web App (Railway):** https://vespar-web-production.up.railway.app/
+- **Onyx Testnet Escrow Realm (`onyx-1`):** https://onyx.testnets.gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vespar
+- **Onyx Testnet `vesparseal` Package (`onyx-1`):** https://onyx.testnets.gno.land/p/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vesparseal
+- **GitHub Repository:** https://github.com/Ollie202/vespar
+
+### Onyx Testnet (`onyx-1`) Deployment Transactions
+| Package | On-Chain Path | Block Height | TX Hash |
+| --- | --- | --- | --- |
+| `p/vesparseal` | `gno.land/p/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vesparseal` | `1892691` | `wzDTNLN0qnZy9z1Zv69XO5gaLdQ39zVpSDhQ/yJ2ibE=` |
+| `r/vespar` | `gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vespar` | `1892713` | `lcM+HniyPLU8Bs7LCDgC+14CGZFNUK79xozundokk/k=` |
+
+---
 
 ## Architecture
 
-- **`r/vespar/`** — Gno.land smart contract realm (`gno = "0.9"`, 10 passing unit tests)
-  - `CreateBounty`: locks native `ugnot` into escrow with rules & severity tiers.
-  - `SubmitHash`: commits a timestamped 64-char SHA-256 hash of a researcher's bug report without revealing the exploit.
-  - `ApproveAndPay`: owner-only honest payout from escrow + on-chain "Paid On Time" reputation.
-  - `RequestWithdraw` / `ExecuteWithdraw`: mandatory 7-day anti-rug timelock; withdrawals freeze automatically while any dispute is open.
-  - `RevealAndDispute` / `JudgeVote`: verifies `sha256(reportText + salt)` on-chain and automatically pays out once 2 of 3 trusted judges approve.
-  - `Render(path)`: native `gnoweb` Markdown UI for home & per-bounty pages.
-- **`web/`** — Custom Vite + React + Tailwind CSS frontend
-  - Adena Wallet integration + instant Sandbox Wallet mode.
-  - Live `$GNOT/USD` price feed (refreshed every 5 minutes) with frozen payout-time USD history.
-  - Client-side Web Crypto SHA-256 hashing, multi-winner bounty pool caps, Leaderboard, Disputes, and Profile dashboard.
-- **`supabase/`** — PostgreSQL schema & RLS migrations for off-chain profiles, company logo thumbnails, and security alert subscriptions.
+Vespar solves the two biggest trust failures in Web3 bug bounties — **protocols quietly draining bounty funds** and **companies ghosting researchers after receiving a vulnerability report**:
 
-## Quick Start
+1. **7-Day Anti-Rug Escrow Timelock (`CreateBounty`, `RequestWithdraw`, `ExecuteWithdraw`)**
+   - Protocols lock native `ugnot` directly inside `r/vespar`.
+   - Owners cannot withdraw immediately: `RequestWithdraw` starts a mandatory 7-day public countdown (`604,800s`), hackers can still submit reports during the window, and `ExecuteWithdraw` automatically reverts while any dispute is open.
+2. **Private SHA-256 Commit-Reveal Proofs (`SubmitHash`)**
+   - Security researchers compute `sha256(reportText + salt)` locally in their browser and anchor a timestamped 64-character hex commitment on-chain without exposing the exploit.
+3. **Honest Instant Payouts & On-Chain Reputation (`ApproveAndPay`)**
+   - Protocols pay verified findings directly from escrow, incrementing the researcher's verified earnings and the protocol's on-chain **"Paid On Time"** score.
+4. **2-of-3 Judge Arbitration (`RevealAndDispute`, `JudgeVote`)**
+   - If a protocol ghosts a researcher, the researcher calls `RevealAndDispute(reportID, reportText, salt)`. The realm verifies `sha256(reportText + salt) == commitHash` on-chain and escalates the revealed report to 3 trusted judges. Once **2 of 3 judges** approve, payout releases automatically from escrow.
+5. **Embeddable `vesparseal` Trust-Mark Package (`p/vesparseal`)**
+   - Any Gno.land realm (DEX, DAO, Bridge) can import `gno.land/p/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vesparseal` and render a live **Vespar Security Seal** directly in its own `Render()` Markdown UI.
 
-### 1. Test the Gno Realm
-```bash
-cd r/vespar
-gno test -v .
+---
+
+## Repository Layout
+
+```text
+├── gnowork.toml                  # Gno workspace covering p/vesparseal and r/vespar
+├── p/vesparseal/                 # Embeddable Markdown security trust-mark package (3 tests)
+├── r/vespar/                     # Core Vespar escrow realm + gnoweb Render() UI (10 tests)
+├── supabase/migrations/          # Postgres schema + RLS policies for profiles & alerts
+├── web/                          # Vite + React + Tailwind web app (Adena + Onyx RPC + Supabase)
+├── Dockerfile                    # Node 22 production build for Railway
+└── railway.json                  # Railway deployment manifest
 ```
 
-### 2. Run Locally with `gnodev` + Web App
-```bash
-# Terminal 1: local Gno.land node
-gnodev local ./r/vespar
+---
 
-# Terminal 2: Vespar web frontend
+## Local Testing & Development
+
+### 1. Run Gno Contract Unit Tests (13 Tests)
+```bash
+gno test -v ./p/vesparseal ./r/vespar
+```
+
+### 2. Run the Web Frontend Locally
+```bash
 cd web
+cp .env.example .env
 npm install
 npm run dev
 ```
 
-### 3. Deploy to Railway + Supabase
-1. Run `supabase/migrations/001_initial_schema.sql` on your Supabase project.
-2. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in Railway environment variables.
-3. Railway automatically builds `web/` and runs `node web/server.js` via `railway.json`.
+### 3. Build for Production
+```bash
+cd web
+npm run build
+node server.js
+```

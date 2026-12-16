@@ -1,3 +1,2 @@
-# Update module path to "gno.land/r/<your_namespace>/Vespar" before deploying to Onyx Testnet / Mainnet.
-module = "gno.land/r/vespar"
+module = "gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vespar"
 gno = "0.9"

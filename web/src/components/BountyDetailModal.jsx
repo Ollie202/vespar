@@ -184,7 +184,7 @@ export function BountyDetailModal({
                     ? 'Frozen by active dispute'
                     : withdrawRemaining > 0
                       ? `${Math.floor(withdrawRemaining / 86400)}d ${Math.floor((withdrawRemaining % 86400) / 3600)}h left`
-                      : '7d elapsed â€” ready to withdraw'}
+                      : '7d elapsed — ready to withdraw'}
             </div>
             {bounty.status !== 'CLOSED' && (
               <div className="flex flex-wrap gap-1.5 mt-2">
@@ -285,7 +285,7 @@ export function BountyDetailModal({
                           </span>
                         </td>
                         <td className="py-2.5 px-3 font-semibold text-white">
-                          {r.paidAmount > 0 ? formatGNOT(r.paidAmount) : 'â€”'}
+                          {r.paidAmount > 0 ? formatGNOT(r.paidAmount) : '—'}
                         </td>
                         <td className="py-2.5 px-3 text-zinc-300 max-w-[220px]">
                           {r.revealedText ? (
@@ -463,7 +463,7 @@ export function BountyDetailModal({
                   >
                     {committedReports.map((r) => (
                       <option key={r.id} value={r.id}>
-                        Report #{r.id} â€” {shortenHash(r.commitHash)}
+                        Report #{r.id} — {shortenHash(r.commitHash)}
                       </option>
                     ))}
                   </select>

@@ -1,5 +1,10 @@
-export const REALM_PATH = 'gno.land/r/vespar'
-export const GNOWEB_URL = import.meta.env.VITE_GNOWEB_URL || 'http://127.0.0.1:8888/r/vespar'
+import { NETWORK_CONFIG } from '../config'
+
+export const CHAIN_ID = NETWORK_CONFIG.chainId
+export const RPC_URL = NETWORK_CONFIG.rpcUrl
+export const REALM_PATH = NETWORK_CONFIG.realmPath
+export const PACKAGE_PATH = NETWORK_CONFIG.packagePath
+export const GNOWEB_URL = NETWORK_CONFIG.gnowebRealmUrl
 export const VESPAR_X_URL = 'https://x.com/vespar_escrow'
 export const VESPAR_GITHUB_URL = 'https://github.com/Ollie202/vespar'
 export const UGNOT_PER_GNOT = 1_000_000
@@ -139,7 +144,7 @@ export function loadProfileMeta(address) {
       companyLogoUrl: '',
     },
     [DEMO_ACCOUNTS.judge1]: {
-      displayName: 'Judge #1 Â· GnoSec',
+      displayName: 'Judge #1 · GnoSec',
       handle: '@gnosec_j1',
       role: 'judge',
       bio: 'Independent security arbitrator on the Vespar 2-of-3 dispute panel.',
@@ -271,12 +276,37 @@ export async function connectAdenaWallet() {
   if (!hasAdena()) {
     throw new Error('Adena Wallet extension not detected. Install Adena or connect with the Sandbox Wallet.')
   }
-  await window.adena.AddEstablish('Vespar â€” Bug Hunter Escrow')
+  await window.adena.AddEstablish('Vespar — Bug Hunter Escrow')
+  if (typeof window.adena.SwitchNetwork === 'function') {
+    try {
+      await window.adena.SwitchNetwork(CHAIN_ID)
+    } catch {
+      // Already on onyx-1 or user manages network manually
+    }
+  }
   const account = await window.adena.GetAccount()
   if (account?.status === 'success' && account?.data?.address) {
     return account.data.address
   }
   throw new Error(account?.message || 'Failed to connect Adena Wallet')
+}
+
+export async function queryOnyxRender(renderPath = '') {
+  try {
+    const payload = `${REALM_PATH}:${renderPath}`
+    const hexData = Array.from(new TextEncoder().encode(payload))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('')
+    const url = `${RPC_URL}/abci_query?path=%22vm/qrender%22&data=0x${hexData}`
+    const res = await fetch(url, { signal: AbortSignal.timeout(5000) })
+    if (!res.ok) return null
+    const json = await res.json()
+    const b64 = json?.result?.response?.ResponseBase?.Data
+    if (!b64) return null
+    return atob(b64)
+  } catch {
+    return null
+  }
 }
 
 export async function executeAdenaCall({ caller, func, args = [], send = '' }) {

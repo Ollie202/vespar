@@ -197,7 +197,7 @@ export function Footer({ onNavigate, onOpenDocs, onOpenCreate }) {
 
         {/* Bottom Legal & Network Bar */}
         <div className="pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px] text-zinc-500">
-          <div>Â© 2026 Vespar Protocol. All rights reserved.</div>
+          <div>© 2026 Vespar Protocol. All rights reserved.</div>
           <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
             <button type="button" onClick={onOpenDocs} className="hover:text-zinc-300 transition cursor-pointer">
               Terms of Service

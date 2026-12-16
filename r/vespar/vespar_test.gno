@@ -400,7 +400,7 @@ func TestRevealAndDisputeAndJudgeVotePayout(cur realm, t *testing.T) {
 		JudgeVote(cross(cur), reportID, true, 4_000_000)
 	}, "not a trusted judge")
 
-	// Judge 1 votes approve (1/3 â€” not yet resolved)
+	// Judge 1 votes approve (1/3 — not yet resolved)
 	testing.SetRealm(testing.NewUserRealm(testJudge1))
 	testing.SetOriginCaller(testJudge1)
 	JudgeVote(cross(cur), reportID, true, 4_000_000)
@@ -463,7 +463,7 @@ func TestRenderHomeAndSingleBounty(cur realm, t *testing.T) {
 	if !strings.Contains(homeOut, "Total GNOT Locked") || !strings.Contains(homeOut, "2.5 GNOT") {
 		t.Fatalf("expected total locked GNOT in home Render, got:\n%s", homeOut)
 	}
-	if !strings.Contains(homeOut, "(/r/vespar:bounty/1)") {
+	if !strings.Contains(homeOut, "("+realmWebPath+":bounty/1)") {
 		t.Fatalf("expected clickable bounty link in home Render, got:\n%s", homeOut)
 	}
 	if !strings.Contains(homeOut, "Resolved Payouts") {

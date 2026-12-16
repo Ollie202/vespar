@@ -232,7 +232,7 @@ export function ProfileSetupModal({
             />
           </div>
 
-          {/* Links â€” shown only inside Edit Profile, clean copy/paste inputs */}
+          {/* Links — shown only inside Edit Profile, clean copy/paste inputs */}
           {!isFirstTime && (
             <div className="space-y-3 pt-1">
               <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">

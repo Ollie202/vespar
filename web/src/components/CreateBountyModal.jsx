@@ -18,13 +18,13 @@ const PAYOUT_POLICIES = [
   {
     id: 'multi',
     label: 'Multi-Winner',
-    desc: 'Up to 25% per critical Â· funds many hunters',
+    desc: 'Up to 25% per critical · funds many hunters',
     ratios: { critical: 25, high: 10, medium: 5, low: 2 },
   },
   {
     id: 'impact',
     label: 'High-Impact',
-    desc: 'Up to 50% per critical Â· balanced pool',
+    desc: 'Up to 50% per critical · balanced pool',
     ratios: { critical: 50, high: 20, medium: 8, low: 2 },
   },
   {
@@ -307,7 +307,7 @@ export function CreateBountyModal({
                 2. Shared Bounty Pool & Per-Bug Caps
               </span>
               <span className="text-[10px] text-zinc-500 font-mono">
-                1 GNOT â‰ˆ ${priceUsd.toFixed(2)} ({gnotPrice?.isLive ? gnotPrice.source : 'Ref'})
+                1 GNOT ≈ ${priceUsd.toFixed(2)} ({gnotPrice?.isLive ? gnotPrice.source : 'Ref'})
               </span>
             </div>
 
@@ -413,7 +413,7 @@ export function CreateBountyModal({
                 ))}
               </div>
               <p className="text-[10px] text-zinc-500 mt-2">
-                Each severity is a per-finding cap, not a one-time split â€” multiple hunters get paid from your {formatUSD(parsedUsd)} pool until it runs out.
+                Each severity is a per-finding cap, not a one-time split — multiple hunters get paid from your {formatUSD(parsedUsd)} pool until it runs out.
               </p>
             </div>
 
