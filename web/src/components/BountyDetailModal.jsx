@@ -1,13 +1,22 @@
 import React, { useEffect, useState } from 'react'
 import {
   AlertTriangle,
+  Bug,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
+  ExternalLink,
+  FileCode2,
   Gavel,
+  GitCommitHorizontal,
+  Github,
+  Globe,
   Hash,
   Lock,
   Send,
   ShieldAlert,
+  Shuffle,
   X,
 } from 'lucide-react'
 import {
@@ -19,6 +28,28 @@ import {
   shortenAddr,
   shortenHash,
 } from '../lib/vesparClient'
+
+const SEVERITIES = [
+  { id: 'Critical', cls: 'bg-red-500/20 text-red-300 border-red-500/40' },
+  { id: 'High', cls: 'bg-amber-500/20 text-amber-300 border-amber-500/40' },
+  { id: 'Medium', cls: 'bg-sky-500/20 text-sky-300 border-sky-500/40' },
+  { id: 'Low', cls: 'bg-zinc-500/20 text-zinc-300 border-zinc-500/40' },
+]
+
+function randomSalt() {
+  const bytes = new Uint8Array(8)
+  crypto.getRandomValues(bytes)
+  return 'vespar-' + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+function realmPathToUrl(realmPath = '') {
+  const clean = realmPath.trim().replace(/^https?:\/\//, '')
+  if (!clean) return ''
+  if (clean.startsWith('gno.land/')) {
+    return `https://onyx.testnets.gno.land/${clean.slice('gno.land/'.length)}`
+  }
+  return `https://onyx.testnets.gno.land/${clean.replace(/^\/+/, '')}`
+}
 
 export function BountyDetailModal({
   bounty,
@@ -37,10 +68,16 @@ export function BountyDetailModal({
 }) {
   const [activeTab, setActiveTab] = useState('submit')
   const [feedback, setFeedback] = useState(null)
+  const [lastReceipt, setLastReceipt] = useState(null)
+  const [copiedReceipt, setCopiedReceipt] = useState(false)
 
-  // Submit Secret Proof state
-  const [secretText, setSecretText] = useState('')
-  const [secretSalt, setSecretSalt] = useState('vespar-salt-2026')
+  // Structured Private Vulnerability Report state
+  const [severity, setSeverity] = useState('Critical')
+  const [bugTitle, setBugTitle] = useState('')
+  const [affectedTarget, setAffectedTarget] = useState(bounty.realmTarget || '')
+  const [pocText, setPocText] = useState('')
+  const [pocLink, setPocLink] = useState('')
+  const [secretSalt, setSecretSalt] = useState(() => randomSalt())
   const [computedHash, setComputedHash] = useState('')
 
   // Approve & Pay state
@@ -62,19 +99,24 @@ export function BountyDetailModal({
   const [judgeApprove, setJudgeApprove] = useState(true)
   const [judgePayoutGnot, setJudgePayoutGnot] = useState('15')
 
+  const packagedReportText =
+    bugTitle.trim() && pocText.trim()
+      ? `[${severity}] ${bugTitle.trim()} | Target: ${affectedTarget.trim() || bounty.title} | PoC: ${pocText.trim()}${pocLink.trim() ? ` | Ref: ${pocLink.trim()}` : ''}`
+      : ''
+
   useEffect(() => {
-    if (!secretText) {
+    if (!packagedReportText) {
       setComputedHash('')
       return
     }
     let alive = true
-    sha256Hex(secretText + secretSalt).then((h) => {
+    sha256Hex(packagedReportText + secretSalt).then((h) => {
       if (alive) setComputedHash(h)
     })
     return () => {
       alive = false
     }
-  }, [secretText, secretSalt])
+  }, [packagedReportText, secretSalt])
 
   useEffect(() => {
     if (!revealText) {
@@ -125,12 +167,21 @@ export function BountyDetailModal({
     }
   }
 
+  const handleCopyReceipt = () => {
+    if (!lastReceipt) return
+    const payload = `Vespar Proof Receipt\nBounty: ${bounty.title}\nCommit Hash: ${lastReceipt.hash}\nExact Report Text: ${lastReceipt.text}\nSecret Salt: ${lastReceipt.salt}`
+    navigator.clipboard?.writeText(payload)
+    setCopiedReceipt(true)
+    setTimeout(() => setCopiedReceipt(false), 2000)
+  }
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-3 md:p-6">
       <div className="relative w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-3xl bg-[#0C0C0F] border border-white/15 p-6 md:p-8 shadow-2xl">
         <button
           type="button"
           onClick={onClose}
+          aria-label="Close bounty modal"
           className="absolute top-5 right-5 w-9 h-9 rounded-full bg-white/5 hover:bg-white/15 flex items-center justify-center text-zinc-400 hover:text-white transition cursor-pointer"
         >
           <X className="w-4 h-4" />
@@ -139,7 +190,7 @@ export function BountyDetailModal({
         {/* Header */}
         <div className="flex flex-wrap items-center gap-2 mb-2">
           <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-white/10 text-zinc-200">
-            Bounty #{bounty.id}
+            {bounty.category}
           </span>
           <span
             className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
@@ -160,6 +211,48 @@ export function BountyDetailModal({
         </div>
 
         <h2 className="text-2xl font-extrabold text-white tracking-tight pr-10">{bounty.title}</h2>
+
+        {/* Targets In Scope Bar — GitHub, Website, Live Realm Code */}
+        {(bounty.githubUrl || bounty.websiteUrl || bounty.realmTarget) && (
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            {bounty.githubUrl && (
+              <a
+                href={bounty.githubUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white text-black text-xs font-bold hover:bg-[#E8FF2A] transition"
+              >
+                <Github className="w-3.5 h-3.5" />
+                Audit GitHub Repo
+                <ExternalLink className="w-3 h-3 opacity-70" />
+              </a>
+            )}
+            {bounty.websiteUrl && (
+              <a
+                href={bounty.websiteUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/[0.08] hover:bg-white/15 border border-white/15 text-xs font-semibold text-white transition"
+              >
+                <Globe className="w-3.5 h-3.5 text-sky-300" />
+                Website
+                <ExternalLink className="w-3 h-3 opacity-60" />
+              </a>
+            )}
+            {bounty.realmTarget && (
+              <a
+                href={realmPathToUrl(bounty.realmTarget)}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/[0.08] hover:bg-white/15 border border-white/15 text-xs font-mono text-zinc-200 transition"
+              >
+                <FileCode2 className="w-3.5 h-3.5 text-[#E8FF2A]" />
+                {bounty.realmTarget}
+                <ExternalLink className="w-3 h-3 opacity-60" />
+              </a>
+            )}
+          </div>
+        )}
 
         {/* Key Stats */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-5">
@@ -247,7 +340,7 @@ export function BountyDetailModal({
           </h3>
           {reports.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-white/15 p-5 text-center text-xs text-zinc-500">
-              No reports committed yet. Submit a SHA-256 proof below.
+              No reports committed yet. Submit a private SHA-256 bug report below.
             </div>
           ) : (
             <div className="overflow-x-auto rounded-2xl border border-white/10">
@@ -314,7 +407,7 @@ export function BountyDetailModal({
         <div className="mt-6 pt-5 border-t border-white/10">
           <div className="flex flex-wrap gap-2 mb-4">
             {[
-              { id: 'submit', label: 'Submit Secret Proof', icon: Hash },
+              { id: 'submit', label: 'Submit Bug Report', icon: Hash },
               { id: 'pay', label: 'Approve & Pay', icon: CheckCircle2 },
               { id: 'dispute', label: 'Reveal & Dispute', icon: ShieldAlert },
               { id: 'judge', label: 'Judge Vote', icon: Gavel },
@@ -343,47 +436,133 @@ export function BountyDetailModal({
 
           {feedback && (
             <div
-              className={`mb-4 p-3 rounded-xl text-xs border ${
+              className={`mb-4 p-3 rounded-xl text-xs border flex flex-wrap items-center justify-between gap-2 ${
                 feedback.type === 'success'
                   ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-200'
                   : 'bg-red-500/15 border-red-500/30 text-red-200'
               }`}
             >
-              {feedback.text}
+              <span>{feedback.text}</span>
+              {feedback.type === 'success' && lastReceipt && activeTab === 'submit' && (
+                <button
+                  type="button"
+                  onClick={handleCopyReceipt}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white text-black text-[10px] font-bold hover:bg-[#E8FF2A] transition cursor-pointer"
+                >
+                  {copiedReceipt ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                  {copiedReceipt ? 'Copied Receipt' : 'Copy Proof Receipt'}
+                </button>
+              )}
             </div>
           )}
 
-          {/* Tab 1: Submit Secret Proof */}
+          {/* Tab 1: Structured Private Bug Report (Immunefi / Sherlock style) */}
           {activeTab === 'submit' && (
             <div className="space-y-3 rounded-2xl bg-white/[0.025] border border-white/10 p-4">
-              <p className="text-xs text-zinc-400">
-                Your vulnerability report + salt are hashed locally in your browser with <strong className="text-white">SHA-256</strong>. Only the 64-char hash is sent on-chain to <code className="text-zinc-200">SubmitHash</code>.
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                <strong className="text-white">Never open a public GitHub PR</strong> — that leaks the exploit. Fill out your vulnerability report below; Vespar hashes it locally with <strong className="text-white">SHA-256</strong> and anchors only the proof on-chain.
               </p>
+
+              {/* Severity Pills */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 mr-1">Severity:</span>
+                {SEVERITIES.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => setSeverity(s.id)}
+                    className={`px-3 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${
+                      severity === s.id
+                        ? s.cls
+                        : 'bg-white/[0.04] text-zinc-400 border-white/10 hover:text-white'
+                    }`}
+                  >
+                    {s.id}
+                  </button>
+                ))}
+              </div>
+
+              {/* Title + Affected Target */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="relative">
+                  <Bug className="w-3.5 h-3.5 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={bugTitle}
+                    onChange={(e) => setBugTitle(e.target.value)}
+                    placeholder="Vulnerability title *"
+                    className="w-full h-10 pl-9 pr-3 rounded-xl bg-black/50 border border-white/15 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#E8FF2A]"
+                  />
+                </div>
+                <div className="relative">
+                  <FileCode2 className="w-3.5 h-3.5 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={affectedTarget}
+                    onChange={(e) => setAffectedTarget(e.target.value)}
+                    placeholder="Affected contract / file (e.g. pool.gno)"
+                    className="w-full h-10 pl-9 pr-3 rounded-xl bg-black/50 border border-white/15 text-xs font-mono text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#E8FF2A]"
+                  />
+                </div>
+              </div>
+
+              {/* PoC / Reproduction Steps */}
               <textarea
                 rows={3}
-                value={secretText}
-                onChange={(e) => setSecretText(e.target.value)}
-                placeholder="Describe the vulnerability reproduction steps (never sent in plaintext)..."
+                value={pocText}
+                onChange={(e) => setPocText(e.target.value)}
+                placeholder="Proof of Concept & reproduction steps (hashed privately in your browser — never sent in plaintext) *"
                 className="w-full p-3 rounded-xl bg-black/50 border border-white/15 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#E8FF2A]"
               />
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+
+              {/* Optional Private PoC Gist / Commit Ref */}
+              <div className="relative">
+                <GitCommitHorizontal className="w-3.5 h-3.5 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
-                  value={secretSalt}
-                  onChange={(e) => setSecretSalt(e.target.value)}
-                  placeholder="Secret salt (save this for reveal!)"
-                  className="h-10 px-3.5 rounded-xl bg-black/50 border border-white/15 text-xs font-mono text-white focus:outline-none focus:border-[#E8FF2A]"
+                  value={pocLink}
+                  onChange={(e) => setPocLink(e.target.value)}
+                  placeholder="Optional: Private PoC gist link, commit hash, or patch notes"
+                  className="w-full h-10 pl-9 pr-3 rounded-xl bg-black/50 border border-white/15 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#E8FF2A]"
                 />
+              </div>
+
+              {/* Secret Salt + Commit Button */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={secretSalt}
+                    onChange={(e) => setSecretSalt(e.target.value)}
+                    placeholder="Secret salt (save for reveal!)"
+                    className="w-full h-10 pl-3.5 pr-10 rounded-xl bg-black/50 border border-white/15 text-xs font-mono text-white focus:outline-none focus:border-[#E8FF2A]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setSecretSalt(randomSalt())}
+                    title="Generate random salt"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-zinc-300 cursor-pointer"
+                  >
+                    <Shuffle className="w-3.5 h-3.5" />
+                  </button>
+                </div>
                 <button
                   type="button"
                   disabled={!computedHash}
                   onClick={() =>
                     runAction(async () => {
-                      await onSubmitHash(bounty.id, computedHash)
-                      setRevealText(secretText)
-                      setRevealSalt(secretSalt)
-                      setSecretText('')
-                    }, 'SHA-256 commit proof locked on-chain! Save your text + salt.')
+                      const snapshotText = packagedReportText
+                      const snapshotSalt = secretSalt
+                      const snapshotHash = computedHash
+                      await onSubmitHash(bounty.id, snapshotHash)
+                      setLastReceipt({ text: snapshotText, salt: snapshotSalt, hash: snapshotHash })
+                      setRevealText(snapshotText)
+                      setRevealSalt(snapshotSalt)
+                      setBugTitle('')
+                      setPocText('')
+                      setPocLink('')
+                      setSecretSalt(randomSalt())
+                    }, 'SHA-256 bug proof anchored on-chain! Copy your receipt so you can reveal if needed.')
                   }
                   className="h-10 px-5 rounded-full bg-[#E8FF2A] text-black text-xs font-bold hover:bg-[#d8ef1b] disabled:opacity-40 transition inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >

@@ -363,6 +363,9 @@ export function createInitialDemoState() {
         category: 'DEX',
         theme: 'orange',
         logoUrl: '',
+        websiteUrl: 'https://fluxdex.xyz',
+        githubUrl: 'https://github.com/Ollie202/vespar',
+        realmTarget: 'gno.land/r/fluxdex/amm',
         owner: DEMO_ACCOUNTS.owner,
         rules:
           'In-scope: constant-product pool math, swap router, and LP share minting/burning. Out-of-scope: frontend UI and off-chain indexers.',
@@ -379,6 +382,9 @@ export function createInitialDemoState() {
         category: 'DAO',
         theme: 'purple',
         logoUrl: '',
+        websiteUrl: 'https://agoradao.xyz',
+        githubUrl: 'https://github.com/Ollie202/vespar',
+        realmTarget: 'gno.land/r/agoradao/treasury',
         owner: DEMO_ACCOUNTS.owner,
         rules:
           'In-scope: proposal execution, quorum calculation, timelock bypasses, and treasury spend guards.',
@@ -395,6 +401,9 @@ export function createInitialDemoState() {
         category: 'Bridge',
         theme: 'metallic',
         logoUrl: '',
+        websiteUrl: 'https://atlasbridge.xyz',
+        githubUrl: 'https://github.com/Ollie202/vespar',
+        realmTarget: 'gno.land/r/atlasbridge/relayer',
         owner: DEMO_ACCOUNTS.owner,
         rules:
           'In-scope: Merkle proof verification, replay protection, nonce tracking, and mint/burn escrow accounting.',

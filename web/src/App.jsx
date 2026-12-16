@@ -249,6 +249,9 @@ export default function App() {
 
   const handleCreateBounty = async ({
     title,
+    websiteUrl,
+    githubUrl,
+    realmTarget,
     category,
     theme,
     logoUrl,
@@ -293,6 +296,9 @@ export default function App() {
       const newBounty = {
         id,
         title,
+        websiteUrl: websiteUrl || '',
+        githubUrl: githubUrl || '',
+        realmTarget: realmTarget || '',
         category,
         theme,
         logoUrl: logoUrl || '',

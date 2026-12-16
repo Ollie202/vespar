@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react'
-import { Building2, Check, Lock, Trash2, X } from 'lucide-react'
+import { Building2, Check, FileCode2, Github, Globe, Lock, Trash2, X } from 'lucide-react'
 import {
   MIN_BOUNTY_USD,
   PLATFORM_FEE_BPS,
@@ -43,6 +43,9 @@ export function CreateBountyModal({
   walletMode,
 }) {
   const [title, setTitle] = useState('')
+  const [websiteUrl, setWebsiteUrl] = useState('')
+  const [githubUrl, setGithubUrl] = useState('')
+  const [realmTarget, setRealmTarget] = useState('')
   const [category, setCategory] = useState('DEX')
   const [theme, setTheme] = useState('orange')
   const [usdAmount, setUsdAmount] = useState('2500')
@@ -137,6 +140,10 @@ export function CreateBountyModal({
       setError('Please enter a protocol title and scope rules.')
       return
     }
+    if (!githubUrl.trim() && !realmTarget.trim()) {
+      setError('Please provide at least a GitHub repo URL or Gno.land realm path so hunters know what to audit.')
+      return
+    }
     if (parsedUsd < MIN_BOUNTY_USD) {
       setError(`Minimum bounty pool is $${MIN_BOUNTY_USD} USD.`)
       return
@@ -146,12 +153,21 @@ export function CreateBountyModal({
       return
     }
 
+    const normalizeUrl = (u) => {
+      const t = u.trim()
+      if (!t) return ''
+      return t.startsWith('http://') || t.startsWith('https://') ? t : `https://${t}`
+    }
+
     const formattedTiers = `Critical: ${formatUSD(criticalUsd)} | High: ${formatUSD(highUsd)} | Medium: ${formatUSD(mediumUsd)} | Low: ${formatUSD(lowUsd)}`
 
     setSubmitting(true)
     try {
       await onCreate({
         title: title.trim(),
+        websiteUrl: normalizeUrl(websiteUrl),
+        githubUrl: normalizeUrl(githubUrl),
+        realmTarget: realmTarget.trim(),
         category,
         theme,
         logoUrl,
@@ -428,17 +444,53 @@ export function CreateBountyModal({
             </div>
           </div>
 
-          {/* SECTION 3: Scope & Rules */}
-          <div>
-            <label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-1.5">
-              3. Scope & Rules *
-            </label>
+          {/* SECTION 3: Targets In Scope & Rules */}
+          <div className="rounded-2xl bg-white/[0.025] border border-white/10 p-4 space-y-3">
+            <div className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">
+              3. Targets In Scope & Rules
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="relative">
+                <Github className="w-3.5 h-3.5 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={githubUrl}
+                  onChange={(e) => setGithubUrl(e.target.value)}
+                  placeholder="GitHub Repo URL *"
+                  className="w-full h-10 pl-9 pr-3 rounded-xl bg-black/50 border border-white/15 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#E8FF2A]"
+                />
+              </div>
+
+              <div className="relative">
+                <Globe className="w-3.5 h-3.5 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={websiteUrl}
+                  onChange={(e) => setWebsiteUrl(e.target.value)}
+                  placeholder="Protocol Website (https://...)"
+                  className="w-full h-10 pl-9 pr-3 rounded-xl bg-black/50 border border-white/15 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#E8FF2A]"
+                />
+              </div>
+            </div>
+
+            <div className="relative">
+              <FileCode2 className="w-3.5 h-3.5 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={realmTarget}
+                onChange={(e) => setRealmTarget(e.target.value)}
+                placeholder="Gno.land Realm Path (e.g. gno.land/r/yourprotocol/vault)"
+                className="w-full h-10 pl-9 pr-3 rounded-xl bg-black/50 border border-white/15 text-xs font-mono text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#E8FF2A]"
+              />
+            </div>
+
             <textarea
               rows={3}
               value={rules}
               onChange={(e) => setRules(e.target.value)}
-              placeholder="List in-scope contracts/repos, core invariants, and out-of-scope items..."
-              className="w-full p-3.5 rounded-2xl bg-white/[0.03] border border-white/15 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#E8FF2A] resize-none"
+              placeholder="List in-scope contracts/files, core invariants, and out-of-scope items... *"
+              className="w-full p-3.5 rounded-xl bg-black/50 border border-white/15 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#E8FF2A] resize-none"
             />
           </div>
 
