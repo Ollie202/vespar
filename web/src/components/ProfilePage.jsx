@@ -1,6 +1,8 @@
 import React, { useState } from 'react'
 import {
   ArrowLeft,
+  ArrowRight,
+  Award,
   Building2,
   Check,
   Copy,
@@ -25,6 +27,7 @@ import {
   shortenHash,
   ugnotToUsd,
 } from '../lib/vesparClient'
+import { computeSubmissionSlots, computeTrustScore } from '../lib/trustScore'
 import { ProfileAvatar } from './ProfileSetupModal'
 
 export function ProfilePage({
@@ -97,6 +100,12 @@ export function ProfilePage({
   const totalEscrowed = myBounties.reduce((sum, b) => sum + b.lockedAmount, 0)
   const paidOnTime = state.ownerPaidOnTime[walletAddr] || 0
   const paidSubmissions = myReports.filter((r) => r.status === 'Paid' || r.status === 'RESOLVED').length
+  const slotStatus = computeSubmissionSlots(walletAddr, state.reports)
+  const trustScore = computeTrustScore({
+    connected,
+    profile,
+    validPaidCount: slotStatus.validPaid,
+  })
 
   const handleCopy = () => {
     navigator.clipboard?.writeText(walletAddr)
@@ -226,6 +235,92 @@ export function ProfilePage({
               >
                 <LogOut className="w-3.5 h-3.5" /> Disconnect
               </button>
+            </div>
+          </div>
+
+          {/* Researcher Rank, Active Slots & Vespar Trust Score Strip */}
+          <div className="mt-6 pt-5 border-t border-white/10 grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-4 flex flex-col justify-between gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                  <Award className="w-3.5 h-3.5 text-[#E8FF2A]" />
+                  Rank: <span className="text-white">{slotStatus.rank}</span>
+                </span>
+                <span className="text-xs font-extrabold text-[#E8FF2A]">
+                  {slotStatus.slotsLeft} / {slotStatus.maxSlots} slots left
+                </span>
+              </div>
+              <div className="flex gap-1.5">
+                {Array.from({ length: slotStatus.maxSlots }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className={`h-1.5 flex-1 rounded-full ${
+                      idx < slotStatus.slotsLeft ? 'bg-[#E8FF2A]' : 'bg-white/10'
+                    }`}
+                  />
+                ))}
+              </div>
+              <p className="text-[11px] text-zinc-500">
+                Confirmed &amp; paid bug reports refund your slot immediately.
+                {slotStatus.nextRank
+                  ? ` ${slotStatus.bugsToNextRank} more valid finding${slotStatus.bugsToNextRank === 1 ? '' : 's'} to unlock ${slotStatus.nextRank}.`
+                  : ' Highest Sentinel slot limit unlocked.'}
+              </p>
+            </div>
+
+            <div
+              className={`rounded-2xl border p-4 flex flex-col justify-between gap-2 ${
+                trustScore.meetsThreshold
+                  ? 'bg-emerald-500/[0.06] border-emerald-500/25'
+                  : 'bg-sky-500/[0.06] border-sky-500/25'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-white">
+                  <ShieldCheck
+                    className={`w-3.5 h-3.5 ${
+                      trustScore.meetsThreshold ? 'text-emerald-400' : 'text-sky-300'
+                    }`}
+                  />
+                  Vespar Trust Score
+                  {!trustScore.isGateEnforced && (
+                    <span className="text-[10px] font-normal text-zinc-400">(Enforced on Mainnet)</span>
+                  )}
+                </span>
+                <span
+                  className={`text-xs font-extrabold ${
+                    trustScore.meetsThreshold ? 'text-emerald-300' : 'text-sky-300'
+                  }`}
+                >
+                  {trustScore.score} / {trustScore.minRequired}
+                </span>
+              </div>
+              <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-300 ${
+                    trustScore.meetsThreshold ? 'bg-emerald-400' : 'bg-sky-400'
+                  }`}
+                  style={{
+                    width: `${Math.min(100, Math.round((trustScore.score / trustScore.minRequired) * 100))}%`,
+                  }}
+                />
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <span className="text-zinc-400">
+                  {trustScore.meetsThreshold
+                    ? 'Verified identity — ready for Mainnet anti-spam gating.'
+                    : 'Link GitHub (+15), X (+10), or Portfolio (+5) to reach 25+.'}
+                </span>
+                {!trustScore.meetsThreshold && (
+                  <button
+                    type="button"
+                    onClick={onOpenEditProfile}
+                    className="inline-flex items-center gap-1 font-bold text-white hover:text-[#E8FF2A] transition cursor-pointer shrink-0"
+                  >
+                    Add Socials <ArrowRight className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 

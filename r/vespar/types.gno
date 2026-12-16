@@ -8,6 +8,9 @@ const (
 	EscalationWindow = 7 * 24 * 60 * 60 // 7 days after ApproveAndPay to escalate a lowball payout
 	JudgeCount       = 3
 	JudgeQuorum      = 2 // 2 of 3 judges required
+	ScoutMaxSlots    = 3 // Starter active submission slots for new hunters (0 valid bugs)
+	ResearcherSlots  = 5 // Unlocked at 1+ valid paid/resolved bugs
+	SentinelSlots    = 10 // Unlocked at 3+ valid paid/resolved bugs
 )
 
 // BountyStatus represents the lifecycle state of a bug bounty.

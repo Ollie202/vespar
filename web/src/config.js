@@ -17,3 +17,10 @@ export const NETWORK_CONFIG = {
     import.meta.env.VITE_GNOWEB_URL ||
     `https://onyx.testnets.gno.land/r/${DEPLOYER_ADDRESS}/vespar`,
 }
+
+// Feature Switches — flip ENFORCE_TRUST_SCORE_GATE to true (or set VITE_ENFORCE_TRUST_SCORE=true)
+// when launching on Mainnet to strictly block submissions from accounts below MIN_TRUST_SCORE.
+export const FEATURE_FLAGS = {
+  ENFORCE_TRUST_SCORE_GATE: import.meta.env.VITE_ENFORCE_TRUST_SCORE === 'true' ? true : false,
+  MIN_TRUST_SCORE: 25,
+}

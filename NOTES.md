@@ -72,11 +72,24 @@ Vespar is **not** a Solidity app ported to Go — it leans directly into capabil
   - Structured severity tiers dynamically based on locked pool size (e.g. Critical / High / Medium / Low percentages) so a single bounty pool can fund **multiple winners** rather than draining 100% on one payout.
   - Added **frozen historical USD accounting (`paidAmountUsd`, `hackerEarningsUsd`)** recorded at the exact moment of payout alongside live `$GNOT/USD` pricing (polled every 5 minutes) and bracketed GNOT amounts, so past hunter earnings never distort if GNOT's price fluctuates later.
 
-### G. Clickable Audit Targets & Full-Stack Polish
+### G. Clickable Audit Targets, Threat-Level Cards & Full-Stack Polish
 - **What we did:**
-  - Every bounty explicitly lists clickable **Targets In Scope**: **GitHub Repo**, **Website URL**, and **Live Gno.land Realm Path** (`gnoweb` link).
+  - Every bounty explicitly lists clickable **Targets In Scope**: **GitHub Repo**, **Website URL**, and **Live Gno.land Realm Path** (`gnoweb` link), plus **4 color-coded Rewards by Threat Level cards** (`Critical`, `High`, `Medium`, `Low`) and live program metrics (**Total Paid**, **Assets in Scope**, **Report Count**).
   - Connected **Adena Wallet** (`onyx-1`) for real on-chain signing, **Supabase** (5 Postgres tables with RLS: `profiles`, `bounties`, `reports`, `disputes`, `alert_subscribers`) for rich off-chain metadata/profiles, **Railway** (Node 22 Docker build) for production hosting, plus a **1-click Sandbox Wallet** fallback so judges without Adena installed can still test every single flow in 30 seconds.
   - Default user identity is **Bug Hunter**; cancelling first-time signup keeps users cleanly on `Connect Wallet` without cluttering profiles.
+
+### H. On-Chain Anti-Spam Submission Slots & Researcher Ranks (Zero Pay-to-Submit Credits!)
+- **What we did:** Instead of charging researchers centralized "submission credits" like Web2 bounty platforms, `r/vespar` enforces **refundable active submission slots** directly inside `SubmitHash`:
+  - **Scout (0 valid bugs):** `3` active pending slots
+  - **Researcher (1–2 valid bugs):** `5` active pending slots
+  - **Sentinel (3+ valid bugs):** `10` active pending slots
+  - Confirmed & paid findings **immediately refund the slot** and count toward unlocking higher ranks.
+- **Why:** Stops AI-slop / low-signal report spam from flooding protocol teams without creating a pay-to-play barrier for legit whitehats.
+- **Advantage:** Pure meritocracy enforced directly on-chain (`GetHackerSlotStatus`), mirrored live in the submission UI and Profile page.
+
+### I. Vespar Trust Score (Social Proof Identity Filter — Ready for Mainnet Switch)
+- **What we did:** Built a live **Vespar Trust Score (`0–100`, threshold `25+`)** powered by connected developer/social identity (`Gno Wallet +5`, `Name & Bio +5`, `GitHub +15`, `X +10`, `Portfolio +5`, `Verified Paid Bug +10`), wired cleanly behind a single feature flag (`FEATURE_FLAGS.ENFORCE_TRUST_SCORE_GATE` in `web/src/config.js`, currently `false` for Testnet preview).
+- **Why:** Encourages researchers to link their GitHub/X/Portfolio (building real accountability and filtering burner spam accounts) while keeping Testnet/hackathon judging friction-free with an explicit **`(Enforced on Mainnet)`** preview notice. Flipping one boolean (or setting `VITE_ENFORCE_TRUST_SCORE=true`) activates strict submission gating on Mainnet.
 
 ---
 
@@ -101,7 +114,7 @@ Vespar is **not** a Solidity app ported to Go — it leans directly into capabil
 - **GitHub Repository:** https://github.com/Ollie202/vespar
 - **Onyx Testnet Realm (`r/vespar`):** https://onyx.testnets.gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vespar
 - **Onyx Testnet Package (`p/vesparseal`):** https://onyx.testnets.gno.land/p/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vesparseal
-- **Gno Unit Tests:** `17/17 PASS` (`3/3` in `p/vesparseal`, `14/14` in `r/vespar` via `gno test -v ./p/vesparseal ./r/vespar`)
+- **Gno Unit Tests:** `18/18 PASS` (`3/3` in `p/vesparseal`, `15/15` in `r/vespar` via `gno test -v ./p/vesparseal ./r/vespar`)
 - **Supabase Project:** `Vespar` (`zcoudxamrurvfhgzdsjs` — 5 live tables with RLS enabled)
 
 ---
@@ -115,3 +128,4 @@ Vespar is **not** a Solidity app ported to Go — it leans directly into capabil
   - Added clickable **Targets In Scope** (`GitHub Repo`, `Website`, `Gno.land Realm`) to bounties & creation modal, plus Immunefi/Sherlock-style structured private PoC submission form with random salt + copyable Proof Receipt.
   - Applied live **Supabase** Postgres schema (`profiles`, `bounties`, `reports`, `disputes`, `alert_subscribers`) via Management API.
   - Upgraded `r/vespar` & frontend with **Anti-Lowball 7-Day Severity Escalation**, **Immutable `JudgeChangeLog`**, **Anti-Mid-Dispute `SetJudges` Freeze**, `Render("judges")` `gnoweb` route, **17/17 passing Gno tests**, and created this living `NOTES.md` playbook.
+  - Added **On-Chain Anti-Spam Submission Slots & Ranks** (`Scout 3 -> Researcher 5 -> Sentinel 10`, refundable on valid payouts, **`18/18` Gno tests passing**), **4 Color-Coded Rewards by Threat Level Cards + Program Metrics**, and the **Vespar Trust Score** social verification engine (with `FEATURE_FLAGS.ENFORCE_TRUST_SCORE_GATE = false` preview switch ready for Mainnet enforcement).

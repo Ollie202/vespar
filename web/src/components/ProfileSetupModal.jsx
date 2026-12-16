@@ -3,14 +3,17 @@ import {
   ArrowRight,
   Building2,
   Camera,
+  Check,
   Github,
   Globe,
   Pencil,
+  ShieldCheck,
   Trash2,
   UserPlus,
   X,
 } from 'lucide-react'
 import { shortenAddr } from '../lib/vesparClient'
+import { computeTrustScore } from '../lib/trustScore'
 
 function XIcon({ className = 'w-3.5 h-3.5' }) {
   return (
@@ -60,6 +63,7 @@ export function ProfileSetupModal({
   isFirstTime = false,
   address,
   initialProfile,
+  validPaidCount = 0,
   onSave,
   onClose,
   onApplyProtocolOwner,
@@ -142,8 +146,16 @@ export function ProfileSetupModal({
     avatarDataUrl,
   }
 
+  const liveTrust = !isFirstTime
+    ? computeTrustScore({
+        connected: true,
+        profile: { displayName, bio, github, xHandle, portfolioUrl },
+        validPaidCount,
+      })
+    : null
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
       <div className="relative w-full max-w-md rounded-3xl bg-[#0D0D10] border border-white/15 p-6 md:p-7 shadow-2xl text-white my-auto">
         <button
           type="button"
@@ -232,11 +244,67 @@ export function ProfileSetupModal({
             />
           </div>
 
-          {/* Links — shown only inside Edit Profile, clean copy/paste inputs */}
+          {/* Links — shown only inside Edit Profile, clean copy/paste inputs + live Vespar Trust Score */}
           {!isFirstTime && (
             <div className="space-y-3 pt-1">
+              {liveTrust && (
+                <div
+                  className={`rounded-2xl border p-3.5 space-y-2 ${
+                    liveTrust.meetsThreshold
+                      ? 'bg-emerald-500/[0.07] border-emerald-500/25'
+                      : 'bg-sky-500/[0.07] border-sky-500/25'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-white">
+                      <ShieldCheck
+                        className={`w-3.5 h-3.5 ${
+                          liveTrust.meetsThreshold ? 'text-emerald-400' : 'text-sky-300'
+                        }`}
+                      />
+                      Vespar Trust Score
+                      {!liveTrust.isGateEnforced && (
+                        <span className="text-[10px] font-normal text-zinc-400">(Enforced on Mainnet)</span>
+                      )}
+                    </span>
+                    <span
+                      className={`text-xs font-extrabold ${
+                        liveTrust.meetsThreshold ? 'text-emerald-300' : 'text-sky-300'
+                      }`}
+                    >
+                      {liveTrust.score} / {liveTrust.minRequired}
+                    </span>
+                  </div>
+                  <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        liveTrust.meetsThreshold ? 'bg-emerald-400' : 'bg-sky-400'
+                      }`}
+                      style={{
+                        width: `${Math.min(100, Math.round((liveTrust.score / liveTrust.minRequired) * 100))}%`,
+                      }}
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 pt-0.5">
+                    {liveTrust.stamps.map((s) => (
+                      <span
+                        key={s.id}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                          s.earned
+                            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                            : 'bg-white/[0.04] text-zinc-400 border-white/10'
+                        }`}
+                      >
+                        {s.earned && <Check className="w-2.5 h-2.5" />}
+                        {s.label} +{s.points}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-                Links (Optional)
+                Socials & Links (Boosts Trust Score)
               </div>
 
               <div className="relative">

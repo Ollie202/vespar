@@ -672,3 +672,50 @@ func TestJudgeHistoryAndAntiMidDisputeFreeze(cur realm, t *testing.T) {
 		t.Fatalf("expected LOCKED panel status in Render(judges) during active dispute, got:\n%s", lockedOut)
 	}
 }
+
+func TestSubmissionSlotLimitAndRefundOnPayout(cur realm, t *testing.T) {
+	resetState()
+
+	bountyID := fundAndCreateBounty(cur, 10_000_000, "Slot Limit Vault", "Core invariants.", "Critical: 5 GNOT")
+
+	testing.SetRealm(testing.NewUserRealm(testHackerAddr))
+	testing.SetOriginCaller(testHackerAddr)
+
+	// New Scout hunter gets 3 starter active submission slots
+	h1 := sha256Hex("bug-1", "s1")
+	h2 := sha256Hex("bug-2", "s2")
+	h3 := sha256Hex("bug-3", "s3")
+	h4 := sha256Hex("bug-4", "s4")
+
+	r1 := SubmitHash(cross(cur), bountyID, h1)
+	SubmitHash(cross(cur), bountyID, h2)
+	SubmitHash(cross(cur), bountyID, h3)
+
+	active, maxSlots, rank := GetHackerSlotStatus(testHackerAddr)
+	if active != 3 || maxSlots != ScoutMaxSlots || rank != "Scout" {
+		t.Fatalf("expected Scout 3/3 active slots, got %s %d/%d", rank, active, maxSlots)
+	}
+
+	// 4th simultaneous pending submission MUST fail (anti-spam protection)
+	assertPanics(t, func() {
+		SubmitHash(cross(cur), bountyID, h4)
+	}, "active submission slot limit reached")
+
+	// Owner confirms & pays Report #1 -> slot immediately refunded AND hunter promoted to Researcher (5 slots)
+	testing.SetRealm(testing.NewUserRealm(testOwnerAddr))
+	testing.SetOriginCaller(testOwnerAddr)
+	ApproveAndPay(cross(cur), r1, 2_000_000)
+
+	active, maxSlots, rank = GetHackerSlotStatus(testHackerAddr)
+	if active != 2 || maxSlots != ResearcherSlots || rank != "Researcher" {
+		t.Fatalf("expected Researcher 2/5 active slots after valid payout, got %s %d/%d", rank, active, maxSlots)
+	}
+
+	// Now 4th submission succeeds cleanly
+	testing.SetRealm(testing.NewUserRealm(testHackerAddr))
+	testing.SetOriginCaller(testHackerAddr)
+	r4 := SubmitHash(cross(cur), bountyID, h4)
+	if r4 != 4 {
+		t.Fatalf("expected report ID 4 after slot refund, got %d", r4)
+	}
+}

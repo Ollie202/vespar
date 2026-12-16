@@ -155,6 +155,11 @@ func SubmitHash(cur realm, bountyID uint64, commitHash string) uint64 {
 		panic("bounty owner cannot submit a report to their own bounty")
 	}
 
+	activeSlots, maxSlots, _ := GetHackerSlotStatus(hacker)
+	if activeSlots >= maxSlots {
+		panic("active submission slot limit reached; wait for triage or valid payout to reclaim a slot")
+	}
+
 	for _, existing := range reportsByBounty[bountyID] {
 		if existing.CommitHash == normalizedHash {
 			panic("duplicate commitHash already submitted for this bounty")
@@ -521,6 +526,31 @@ func GetDispute(reportID uint64) *Dispute {
 
 func GetHackerEarnings(hacker address) int64 {
 	return hackerEarnings[hacker]
+}
+
+// GetHackerSlotStatus returns (activePendingSlots, maxSlots, rankName) for a bug hunter.
+// Valid paid/resolved findings immediately free up slots and unlock higher rank limits.
+func GetHackerSlotStatus(hacker address) (int, int, string) {
+	var activePending, validPaid int
+	for _, r := range reports {
+		if r.Hacker != hacker {
+			continue
+		}
+		switch r.Status {
+		case ReportStatusCommitted, ReportStatusDisputed:
+			activePending++
+		case ReportStatusPaid, ReportStatusResolved:
+			validPaid++
+		}
+	}
+	switch {
+	case validPaid >= 3:
+		return activePending, SentinelSlots, "Sentinel"
+	case validPaid >= 1:
+		return activePending, ResearcherSlots, "Researcher"
+	default:
+		return activePending, ScoutMaxSlots, "Scout"
+	}
 }
 
 func GetOwnerPaidOnTime(owner address) uint64 {

@@ -52,6 +52,7 @@ import {
   upsertDisputeToSupabase,
   upsertReportToSupabase,
 } from './lib/supabase'
+import { computeSubmissionSlots, computeTrustScore } from './lib/trustScore'
 
 export default function App() {
   const [state, setState] = useState(createInitialDemoState)
@@ -326,6 +327,28 @@ export default function App() {
   }
 
   const handleSubmitHash = async (bountyID, commitHash) => {
+    const hackerAddr = connected ? walletAddr : DEMO_ACCOUNTS.hacker
+    const slotStatus = computeSubmissionSlots(hackerAddr, state.reports)
+    if (slotStatus.slotsLeft <= 0) {
+      throw new Error(
+        `Active submission limit (${slotStatus.maxSlots}/${slotStatus.maxSlots}) reached for ${slotStatus.rank} rank. Wait for triage or a valid payout to reclaim a slot.`
+      )
+    }
+    const trust = computeTrustScore({
+      connected,
+      profile: currentProfile,
+      validPaidCount: slotStatus.validPaid,
+    })
+    if (trust.isBlocked) {
+      throw new Error(
+        `Vespar Trust Score ${trust.score}/${trust.minRequired} required. Link your GitHub or X handle in Edit Profile to submit.`
+      )
+    }
+
+    if (state.reports.some((r) => r.bountyID === bountyID && r.commitHash === commitHash)) {
+      throw new Error('Duplicate commitHash already submitted for this bounty')
+    }
+
     if (connected && walletMode === 'adena') {
       await executeAdenaCall({
         caller: walletAddr,
@@ -335,10 +358,9 @@ export default function App() {
     }
     setState((prev) => {
       if (prev.reports.some((r) => r.bountyID === bountyID && r.commitHash === commitHash)) {
-        throw new Error('Duplicate commitHash already submitted for this bounty')
+        return prev
       }
       const id = prev.nextReportID
-      const hackerAddr = connected ? walletAddr : DEMO_ACCOUNTS.hacker
       const newReport = {
         id,
         bountyID,
@@ -667,7 +689,7 @@ export default function App() {
     <div className="min-h-screen flex flex-col bg-[#060607]">
       {/* Toast Notification */}
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-full bg-[#E8FF2A] text-black text-xs font-bold shadow-xl flex items-center gap-2 max-w-[calc(100vw-2.5rem)]">
+        <div className="fixed bottom-5 right-5 z-[70] px-4 py-2.5 rounded-full bg-[#E8FF2A] text-black text-xs font-bold shadow-xl flex items-center gap-2 max-w-[calc(100vw-2.5rem)]">
           <Check className="w-3.5 h-3.5 shrink-0" />
           <span className="truncate">{toast}</span>
         </div>
@@ -1290,6 +1312,9 @@ export default function App() {
           isFirstTime={profileModal.isFirstTime}
           address={pendingAuth?.addr || walletAddr}
           initialProfile={pendingAuth ? null : currentProfile}
+          validPaidCount={
+            computeSubmissionSlots(pendingAuth?.addr || walletAddr, state.reports).validPaid
+          }
           onSave={handleSaveProfileModal}
           onClose={handleCloseProfileModal}
           onApplyProtocolOwner={openProtocolOwnerApplication}
@@ -1313,10 +1338,17 @@ export default function App() {
         <BountyDetailModal
           bounty={selectedBounty}
           reports={state.reports.filter((r) => r.bountyID === selectedBounty.id)}
+          allReports={state.reports}
           disputes={state.disputes}
           ownerPaidCount={state.ownerPaidOnTime[selectedBounty.owner] || 0}
+          connected={connected}
+          walletAddr={activeCallerAddr}
+          currentProfile={currentProfile}
+          gnotPrice={gnotPrice}
           walletMode={connected ? walletMode : 'demo'}
           onClose={() => setSelectedBountyId(null)}
+          onOpenEditProfile={() => setProfileModal({ open: true, isFirstTime: false })}
+          onConnectPrompt={() => handleConnectSandbox(DEMO_ACCOUNTS.hacker)}
           onSubmitHash={handleSubmitHash}
           onApproveAndPay={handleApproveAndPay}
           onRevealAndDispute={handleRevealAndDispute}

@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react'
 import {
   AlertTriangle,
+  ArrowRight,
+  Award,
   Bug,
   Check,
   CheckCircle2,
@@ -16,6 +18,7 @@ import {
   Lock,
   Send,
   ShieldAlert,
+  ShieldCheck,
   Shuffle,
   X,
 } from 'lucide-react'
@@ -24,10 +27,17 @@ import {
   UGNOT_PER_GNOT,
   WITHDRAW_TIMELOCK_SEC,
   formatGNOT,
+  formatUSD,
   sha256Hex,
   shortenAddr,
   shortenHash,
+  ugnotToUsd,
 } from '../lib/vesparClient'
+import {
+  computeSubmissionSlots,
+  computeTrustScore,
+  parseSeverityTiers,
+} from '../lib/trustScore'
 
 const SEVERITIES = [
   { id: 'Critical', cls: 'bg-red-500/20 text-red-300 border-red-500/40' },
@@ -54,10 +64,17 @@ function realmPathToUrl(realmPath = '') {
 export function BountyDetailModal({
   bounty,
   reports,
+  allReports = [],
   disputes,
   ownerPaidCount,
+  connected = false,
+  walletAddr = '',
+  currentProfile = null,
+  gnotPrice = null,
   walletMode,
   onClose,
+  onOpenEditProfile,
+  onConnectPrompt,
   onSubmitHash,
   onApproveAndPay,
   onRevealAndDispute,
@@ -153,11 +170,29 @@ export function BountyDetailModal({
   }, [reports, disputes])
 
   const nowSec = Math.floor(Date.now() / 1000)
+  const priceUsd = gnotPrice?.priceUsd || 1.0
   const hasOpenDispute = openDisputes.length > 0
   const withdrawRemaining =
     bounty.withdrawRequestedAt > 0
       ? bounty.withdrawRequestedAt + WITHDRAW_TIMELOCK_SEC - nowSec
       : null
+
+  const tierCards = parseSeverityTiers(bounty.severityTiers)
+  const assetsCount = [bounty.githubUrl, bounty.websiteUrl, bounty.realmTarget].filter(Boolean).length
+  const bountyTotalPaidUsd = reports.reduce(
+    (sum, r) => sum + (r.paidAmount > 0 ? (r.paidAmountUsd ?? ugnotToUsd(r.paidAmount, priceUsd)) : 0),
+    0
+  )
+  const slotStatus = computeSubmissionSlots(
+    connected ? walletAddr : '',
+    allReports.length > 0 ? allReports : reports
+  )
+  const trustScore = computeTrustScore({
+    connected,
+    profile: currentProfile,
+    validPaidCount: connected ? slotStatus.validPaid : 0,
+  })
+  const canCommitReport = Boolean(computedHash) && slotStatus.slotsLeft > 0 && !trustScore.isBlocked
 
   const runAction = async (fn, successMsg) => {
     setFeedback(null)
@@ -257,10 +292,22 @@ export function BountyDetailModal({
         )}
 
         {/* Key Stats */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-5">
           <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-3.5">
             <div className="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold">Locked Escrow</div>
-            <div className="text-lg font-extrabold text-[#E8FF2A] mt-0.5">{formatGNOT(bounty.lockedAmount)}</div>
+            <div className="text-lg font-extrabold text-[#E8FF2A] mt-0.5 leading-tight">
+              {formatUSD(ugnotToUsd(bounty.lockedAmount, priceUsd))}
+            </div>
+            <div className="text-[10px] font-mono text-zinc-400 mt-0.5">({formatGNOT(bounty.lockedAmount)})</div>
+          </div>
+          <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-3.5">
+            <div className="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold">Program Metrics</div>
+            <div className="text-sm font-extrabold text-emerald-300 mt-0.5">
+              {formatUSD(bountyTotalPaidUsd)} paid
+            </div>
+            <div className="text-[11px] text-zinc-400 mt-0.5">
+              {assetsCount} asset{assetsCount === 1 ? '' : 's'} in scope · {reports.length} report{reports.length === 1 ? '' : 's'}
+            </div>
           </div>
           <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-3.5">
             <div className="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold">Protocol Owner</div>
@@ -323,13 +370,37 @@ export function BountyDetailModal({
           </div>
         </div>
 
-        {/* Scope & Tiers */}
-        <div className="mt-5 rounded-2xl bg-white/[0.025] border border-white/10 p-4 space-y-2.5">
+        {/* Rewards by Threat Level + Scope & Rules */}
+        <div className="mt-5 rounded-2xl bg-white/[0.025] border border-white/10 p-4 space-y-3.5">
           <div>
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Severity Tiers</div>
-            <div className="text-xs font-medium text-zinc-200 mt-0.5">{bounty.severityTiers}</div>
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                Rewards by Threat Level
+              </div>
+              <span className="text-[10px] text-zinc-500">Paid in GNOT · Primacy of Rules</span>
+            </div>
+            {tierCards.length > 0 ? (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {tierCards.map((tier) => (
+                  <div
+                    key={tier.level}
+                    className={`rounded-xl bg-black/50 border ${tier.border} overflow-hidden`}
+                  >
+                    <div className={`px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-center ${tier.headerBg}`}>
+                      {tier.level}
+                    </div>
+                    <div className="px-2.5 py-2.5 text-center">
+                      <div className={`text-sm font-extrabold ${tier.valueText}`}>{tier.amount}</div>
+                      <div className="text-[9px] text-zinc-500 mt-0.5">Escrow cap</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-xs font-medium text-zinc-200 mt-0.5">{bounty.severityTiers}</div>
+            )}
           </div>
-          <div>
+          <div className="pt-2 border-t border-white/10">
             <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Scope & Rules</div>
             <p className="text-xs text-zinc-300 leading-relaxed mt-0.5">{bounty.rules}</p>
           </div>
@@ -461,6 +532,114 @@ export function BountyDetailModal({
           {/* Tab 1: Structured Private Bug Report (Immunefi / Sherlock style) */}
           {activeTab === 'submit' && (
             <div className="space-y-3 rounded-2xl bg-white/[0.025] border border-white/10 p-4">
+              {/* Researcher Quality & Anti-Spam Strip: Active Slots + Vespar Trust Score */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                {/* Active Submission Slots */}
+                <div className="rounded-xl bg-black/50 border border-white/10 p-3 flex flex-col justify-between gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                      <Award className="w-3.5 h-3.5 text-[#E8FF2A]" />
+                      Submission Slots · {slotStatus.rank}
+                    </span>
+                    <span
+                      className={`text-xs font-extrabold ${
+                        slotStatus.slotsLeft > 0 ? 'text-[#E8FF2A]' : 'text-red-400'
+                      }`}
+                    >
+                      {slotStatus.slotsLeft}/{slotStatus.maxSlots} left
+                    </span>
+                  </div>
+                  <div className="flex gap-1">
+                    {Array.from({ length: slotStatus.maxSlots }).map((_, idx) => (
+                      <div
+                        key={idx}
+                        className={`h-1.5 flex-1 rounded-full transition ${
+                          idx < slotStatus.slotsLeft ? 'bg-[#E8FF2A]' : 'bg-white/10'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                  <p className="text-[10px] text-zinc-500 leading-snug">
+                    Paid findings refund your slot immediately
+                    {slotStatus.nextRank
+                      ? ` · ${slotStatus.bugsToNextRank} valid bug${slotStatus.bugsToNextRank === 1 ? '' : 's'} to unlock ${slotStatus.nextRank} (${slotStatus.nextRank === 'Researcher' ? 5 : 10} slots)`
+                      : ' · Max Sentinel limit unlocked'}
+                  </p>
+                </div>
+
+                {/* Vespar Trust Score (Social Proof — Preview on Testnet, Enforced on Mainnet) */}
+                <div
+                  className={`rounded-xl border p-3 flex flex-col justify-between gap-2 ${
+                    trustScore.meetsThreshold
+                      ? 'bg-emerald-500/[0.06] border-emerald-500/25'
+                      : trustScore.isBlocked
+                        ? 'bg-red-500/[0.08] border-red-500/30'
+                        : 'bg-sky-500/[0.06] border-sky-500/25'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-300">
+                      <ShieldCheck
+                        className={`w-3.5 h-3.5 ${
+                          trustScore.meetsThreshold ? 'text-emerald-400' : 'text-sky-300'
+                        }`}
+                      />
+                      Trust Score
+                      {!trustScore.isGateEnforced && (
+                        <span className="font-normal normal-case text-zinc-400">(Enforced on Mainnet)</span>
+                      )}
+                    </span>
+                    <span
+                      className={`text-xs font-extrabold ${
+                        trustScore.meetsThreshold ? 'text-emerald-300' : 'text-sky-300'
+                      }`}
+                    >
+                      {trustScore.score}/{trustScore.minRequired}
+                    </span>
+                  </div>
+
+                  <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        trustScore.meetsThreshold ? 'bg-emerald-400' : 'bg-sky-400'
+                      }`}
+                      style={{
+                        width: `${Math.min(100, Math.round((trustScore.score / trustScore.minRequired) * 100))}%`,
+                      }}
+                    />
+                  </div>
+
+                  {trustScore.meetsThreshold ? (
+                    <div className="flex items-center justify-between gap-2 text-[10px] text-emerald-300">
+                      <span>Verified researcher profile — ready for Mainnet.</span>
+                      {connected && onOpenEditProfile && (
+                        <button
+                          type="button"
+                          onClick={onOpenEditProfile}
+                          className="text-zinc-400 hover:text-white underline cursor-pointer shrink-0"
+                        >
+                          Edit socials
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10px]">
+                      <span className="text-zinc-400">
+                        Link GitHub (+15) or X (+10) to avoid low-quality filters.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={connected ? onOpenEditProfile : onConnectPrompt}
+                        className="inline-flex items-center gap-1 font-bold text-white hover:text-[#E8FF2A] transition cursor-pointer shrink-0"
+                      >
+                        {connected ? 'Add Socials' : 'Connect Profile'}
+                        <ArrowRight className="w-3 h-3" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+
               <p className="text-xs text-zinc-400 leading-relaxed">
                 <strong className="text-white">Never open a public GitHub PR</strong> — that leaks the exploit. Fill out your vulnerability report below; Vespar hashes it locally with <strong className="text-white">SHA-256</strong> and anchors only the proof on-chain.
               </p>
@@ -552,7 +731,7 @@ export function BountyDetailModal({
                 </div>
                 <button
                   type="button"
-                  disabled={!computedHash}
+                  disabled={!canCommitReport}
                   onClick={() =>
                     runAction(async () => {
                       const snapshotText = packagedReportText
@@ -570,7 +749,12 @@ export function BountyDetailModal({
                   }
                   className="h-10 px-5 rounded-full bg-[#E8FF2A] text-black text-xs font-bold hover:bg-[#d8ef1b] disabled:opacity-40 transition inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
-                  <Lock className="w-3.5 h-3.5" /> Commit SHA-256 Proof
+                  <Lock className="w-3.5 h-3.5" />
+                  {slotStatus.slotsLeft === 0
+                    ? 'Slot Limit Reached (0 Left)'
+                    : trustScore.isBlocked
+                      ? `Trust Score ${trustScore.score}/${trustScore.minRequired} Needed`
+                      : 'Commit SHA-256 Proof'}
                 </button>
               </div>
               {computedHash && (
