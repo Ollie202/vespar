@@ -12,7 +12,7 @@
 
 ## Live Deployments
 
-- **Live Web App (Railway):** https://vespar-web-production.up.railway.app/
+- **Live Web App (Vercel):** https://vespar.vercel.app
 - **Onyx Testnet Escrow Realm (`onyx-1`):** https://onyx.testnets.gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vespar
 - **Onyx Testnet `vesparseal` Package (`onyx-1`):** https://onyx.testnets.gno.land/p/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vesparseal
 - **GitHub Repository:** https://github.com/Ollie202/vespar
@@ -48,18 +48,20 @@ Vespar solves the two biggest trust failures in Web3 bug bounties — **protocol
 ```text
 ├── gnowork.toml                  # Gno workspace covering p/vesparseal and r/vespar
 ├── p/vesparseal/                 # Embeddable Markdown security trust-mark package (3 tests)
-├── r/vespar/                     # Core Vespar escrow realm + gnoweb Render() UI (10 tests)
+├── r/vespar/                     # Core Vespar escrow realm + gnoweb Render() UI (15 tests)
 ├── supabase/migrations/          # Postgres schema + RLS policies for profiles & alerts
 ├── web/                          # Vite + React + Tailwind web app (Adena + Onyx RPC + Supabase)
-├── Dockerfile                    # Node 22 production build for Railway
-└── railway.json                  # Railway deployment manifest
+├── vercel.json                   # Primary Vercel production deployment manifest
+├── NOTES.md                      # Living engineering decisions & Judgment-Day pitch playbook
+├── Dockerfile                    # Node 22 fallback container build
+└── railway.json                  # Optional Railway fallback manifest
 ```
 
 ---
 
 ## Local Testing & Development
 
-### 1. Run Gno Contract Unit Tests (13 Tests)
+### 1. Run Gno Contract Unit Tests (18 Tests)
 ```bash
 gno test -v ./p/vesparseal ./r/vespar
 ```
