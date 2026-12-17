@@ -8,6 +8,7 @@ import {
   Globe,
   Trophy,
   Wallet,
+  X,
 } from 'lucide-react'
 import {
   formatGNOT,
@@ -101,19 +102,21 @@ export function LeaderboardView({
   const myHunterRow = myHunterIdx >= 0 ? hunterRows[myHunterIdx] : null
   const myProtocolRow = myProtocolIdx >= 0 ? protocolRows[myProtocolIdx] : null
 
-  if (!connected) {
-    return (
-      <section className="flex-1 bg-dot-dark text-white py-14 md:py-20 px-4 sm:px-6 flex items-center justify-center">
-        <div className="max-w-md w-full">
-          <button
-            type="button"
-            onClick={onBack}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-400 hover:text-white transition mb-6 cursor-pointer"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" /> Back to Bounties
-          </button>
+  return (
+    <section className="relative flex-1 bg-dot-dark text-white py-10 md:py-14 px-4 sm:px-6">
+      {/* Blurred Connect Wallet Popup Overlay when disconnected */}
+      {!connected && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-md p-4">
+          <div className="relative max-w-md w-full rounded-3xl bg-[#0D0D10] border border-white/15 p-7 sm:p-8 text-center shadow-2xl">
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label="Close wallet prompt"
+              className="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/5 hover:bg-white/15 flex items-center justify-center text-zinc-400 hover:text-white transition cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
 
-          <div className="rounded-3xl bg-[#0D0D10] border border-white/15 p-8 text-center shadow-2xl">
             <div className="w-14 h-14 rounded-2xl bg-[#E8FF2A] text-black flex items-center justify-center mx-auto mb-5 shadow-lg">
               <Trophy className="w-7 h-7" />
             </div>
@@ -121,9 +124,9 @@ export function LeaderboardView({
             <div className="text-[11px] font-bold uppercase tracking-widest text-zinc-400 mb-1.5">
               Connect to Gno.land
             </div>
-            <h1 className="text-2xl font-extrabold text-white tracking-tight">
+            <h2 className="text-2xl font-extrabold text-white tracking-tight">
               Unlock the Leaderboard
-            </h1>
+            </h2>
             <p className="text-xs text-zinc-400 mt-2 leading-relaxed">
               Connect your wallet to see your live rank, top security researchers, verified payout history, and clickable hiring profiles.
             </p>
@@ -157,13 +160,13 @@ export function LeaderboardView({
             </p>
           </div>
         </div>
-      </section>
-    )
-  }
+      )}
 
-  return (
-    <section className="flex-1 bg-dot-dark text-white py-10 md:py-14 px-4 sm:px-6">
-      <div className="max-w-6xl mx-auto">
+      <div
+        className={`max-w-6xl mx-auto transition duration-200 ${
+          !connected ? 'blur-md pointer-events-none select-none opacity-60' : ''
+        }`}
+      >
         <button
           type="button"
           onClick={onBack}
@@ -260,7 +263,8 @@ export function LeaderboardView({
         </div>
 
         {/* Connected User's Live Position Card */}
-        <div className="mb-6 rounded-3xl bg-[#0D0D10] border border-[#E8FF2A]/35 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        {connected && (
+          <div className="mb-6 rounded-3xl bg-[#0D0D10] border border-[#E8FF2A]/35 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-4 min-w-0">
             <div className="w-11 h-11 rounded-full bg-[#E8FF2A] text-black font-extrabold text-sm flex items-center justify-center shrink-0">
               {tab === 'hunters'
@@ -325,6 +329,7 @@ export function LeaderboardView({
             </button>
           </div>
         </div>
+        )}
 
         {/* Table */}
         {tab === 'hunters' ? (
