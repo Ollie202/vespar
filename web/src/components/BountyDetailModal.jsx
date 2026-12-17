@@ -73,7 +73,6 @@ export function BountyDetailModal({
   walletAddr = '',
   currentProfile = null,
   gnotPrice = null,
-  walletMode,
   onClose,
   onOpenEditProfile,
   onConnectPrompt,
@@ -84,7 +83,6 @@ export function BountyDetailModal({
   onJudgeVote,
   onRequestWithdraw,
   onExecuteWithdraw,
-  onSimFastForward,
 }) {
   const [activeTab, setActiveTab] = useState('submit')
   const [feedback, setFeedback] = useState(null)
@@ -119,7 +117,6 @@ export function BountyDetailModal({
   // Judge Vote state
   const openDisputes = reports.filter((r) => disputes[r.id]?.status === 'OPEN')
   const [judgeReportId, setJudgeReportId] = useState(openDisputes[0]?.id || '')
-  const [selectedJudge, setSelectedJudge] = useState(DEMO_ACCOUNTS.judge1)
   const [judgeApprove, setJudgeApprove] = useState(true)
   const [judgePayoutGnot, setJudgePayoutGnot] = useState('15')
 
@@ -991,17 +988,6 @@ export function BountyDetailModal({
                           </option>
                         ))}
                       </select>
-                      {walletMode === 'demo' && (
-                        <select
-                          value={selectedJudge}
-                          onChange={(e) => setSelectedJudge(e.target.value)}
-                          className="h-11 px-3 rounded-xl bg-[#151519] border border-white/15 text-xs text-white"
-                        >
-                          <option value={DEMO_ACCOUNTS.judge1}>Act as Judge 1</option>
-                          <option value={DEMO_ACCOUNTS.judge2}>Act as Judge 2</option>
-                          <option value={DEMO_ACCOUNTS.judge3}>Act as Judge 3</option>
-                        </select>
-                      )}
                       <select
                         value={judgeApprove ? 'approve' : 'reject'}
                         onChange={(e) => setJudgeApprove(e.target.value === 'approve')}
@@ -1033,8 +1019,7 @@ export function BountyDetailModal({
                               return onJudgeVote(
                                 Number(judgeReportId),
                                 judgeApprove,
-                                judgeApprove ? Math.round(parsedJudgeGnot * UGNOT_PER_GNOT) : 0,
-                                selectedJudge
+                                judgeApprove ? Math.round(parsedJudgeGnot * UGNOT_PER_GNOT) : 0
                               )
                             },
                             'Judge vote recorded on-chain!'
@@ -1141,28 +1126,15 @@ export function BountyDetailModal({
                     </button>
                   )}
                   {bounty.status === 'WITHDRAW_PENDING' && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          runAction(() => onExecuteWithdraw(bounty.id), 'Remaining escrow withdrawn to owner.')
-                        }
-                        className="px-3.5 py-1.5 rounded-full bg-amber-400/20 hover:bg-amber-400/30 text-[11px] font-semibold text-amber-200 transition cursor-pointer"
-                      >
-                        Execute Withdraw
-                      </button>
-                      {walletMode === 'demo' && withdrawRemaining > 0 && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            runAction(() => onSimFastForward(bounty.id), 'Simulated +7 days elapsed.')
-                          }
-                          className="px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-semibold text-zinc-300 transition cursor-pointer"
-                        >
-                          +7d Sim
-                        </button>
-                      )}
-                    </>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        runAction(() => onExecuteWithdraw(bounty.id), 'Remaining escrow withdrawn to owner.')
+                      }
+                      className="px-3.5 py-1.5 rounded-full bg-amber-400/20 hover:bg-amber-400/30 text-[11px] font-semibold text-amber-200 transition cursor-pointer"
+                    >
+                      Execute Withdraw
+                    </button>
                   )}
                 </div>
               )}

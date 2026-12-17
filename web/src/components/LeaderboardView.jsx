@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   Award,
   CheckCircle2,
+  ExternalLink,
   Eye,
   EyeOff,
   Github,
@@ -37,9 +38,9 @@ export function LeaderboardView({
   gnotPrice,
   connected = false,
   walletAddr = '',
+  walletError = '',
   profileVersion = 0,
   onConnectAdena,
-  onConnectSandbox,
   onTogglePrivacy,
   onBack,
   onSelectBounty,
@@ -140,28 +141,35 @@ export function LeaderboardView({
               <button
                 type="button"
                 onClick={onConnectAdena}
-                className="w-full py-3 px-4 rounded-xl bg-white text-black text-xs font-bold hover:bg-zinc-200 transition flex items-center justify-between cursor-pointer"
-              >
-                <span className="inline-flex items-center gap-2">
-                  <Wallet className="w-3.5 h-3.5" /> Adena Wallet
-                </span>
-                <span className="text-[10px] font-semibold text-zinc-500">
-                  {hasAdena() ? 'Detected' : 'Install'}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onConnectSandbox}
                 className="w-full py-3 px-4 rounded-xl bg-[#E8FF2A] text-black text-xs font-extrabold hover:bg-[#d7ee1a] transition flex items-center justify-between cursor-pointer"
               >
-                <span>Sandbox Wallet</span>
-                <span className="text-[10px] font-semibold">Bug Hunter</span>
+                <span className="inline-flex items-center gap-2">
+                  <Wallet className="w-4 h-4" /> Connect Adena Wallet
+                </span>
+                <span className="text-[10px] font-bold">
+                  {hasAdena() ? 'Detected' : 'Gno.land'}
+                </span>
               </button>
+
+              {!hasAdena() && (
+                <a
+                  href="https://adena.app"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="w-full py-2.5 px-4 rounded-xl bg-white/[0.06] hover:bg-white/12 border border-white/10 text-zinc-200 text-xs font-semibold transition flex items-center justify-between"
+                >
+                  <span>Install Adena Extension</span>
+                  <ExternalLink className="w-3.5 h-3.5 opacity-70" />
+                </a>
+              )}
             </div>
 
+            {walletError && (
+              <p className="mt-3 text-[11px] text-red-400 leading-snug">{walletError}</p>
+            )}
+
             <p className="mt-4 text-[11px] text-zinc-500 leading-snug">
-              Sign up as a Bug Hunter in seconds to track your rank and verified findings on Vespar.
+              Gno.land uses native <span className="font-mono text-zinc-400">g1...</span> addresses via Adena Wallet.
             </p>
           </div>
         </div>

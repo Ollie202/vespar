@@ -384,7 +384,7 @@ export function hasAdena() {
 
 export async function connectAdenaWallet() {
   if (!hasAdena()) {
-    throw new Error('Adena Wallet extension not detected. Install Adena or connect with the Sandbox Wallet.')
+    throw new Error('Adena Wallet extension not detected. Install Adena at adena.app to connect to Gno.land.')
   }
   await window.adena.AddEstablish('Vespar — Bug Hunter Escrow')
   if (typeof window.adena.SwitchNetwork === 'function') {
@@ -417,21 +417,6 @@ export async function queryOnyxRender(renderPath = '') {
   } catch {
     return null
   }
-}
-
-export function createFreshSandboxProtocolAddress() {
-  const alphabet = '023456789acdefghjklmnpqrstuvwxyz'
-  const bytes = new Uint8Array(32)
-  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
-    crypto.getRandomValues(bytes)
-  } else {
-    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256)
-  }
-  let suffix = ''
-  for (let i = 0; i < bytes.length; i++) {
-    suffix += alphabet[bytes[i] % alphabet.length]
-  }
-  return `g1proto${suffix}`
 }
 
 export async function executeAdenaCall({ caller, func, args = [], send = '' }) {

@@ -40,7 +40,6 @@ export function CreateBountyModal({
   gnotPrice,
   onClose,
   onCreate,
-  walletMode,
 }) {
   const [title, setTitle] = useState('')
   const [websiteUrl, setWebsiteUrl] = useState('')
@@ -504,7 +503,7 @@ export function CreateBountyModal({
 
           <div className="flex items-center justify-between gap-3 pt-1">
             <span className="text-[11px] text-zinc-500">
-              Wallet: <strong className="text-zinc-300">{walletMode === 'adena' ? 'Adena' : 'Sandbox'}</strong>
+              Wallet: <strong className="text-zinc-300">Adena (Gno.land)</strong>
             </span>
             <button
               type="submit"

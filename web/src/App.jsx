@@ -27,13 +27,11 @@ import { ProfileAvatar, ProfileSetupModal } from './components/ProfileSetupModal
 import { Footer } from './components/Footer'
 import {
   DEFAULT_GNOT_USD_PRICE,
-  DEMO_ACCOUNTS,
   GNOWEB_URL,
   REALM_PATH,
   WITHDRAW_TIMELOCK_SEC,
   clearLegacyProfileCache,
   connectAdenaWallet,
-  createFreshSandboxProtocolAddress,
   createInitialDemoState,
   executeAdenaCall,
   executeAdenaCreateBounty,
@@ -69,11 +67,10 @@ export default function App() {
   })
   const [onyxLive, setOnyxLive] = useState(false)
 
-  // Wallet & Profile state
+  // Wallet & Profile state (Adena native Gno.land wallet)
   const [connected, setConnected] = useState(false)
-  const [walletMode, setWalletMode] = useState('demo') // 'demo' | 'adena'
   const [walletAddr, setWalletAddr] = useState('')
-  const [pendingAuth, setPendingAuth] = useState(null) // { addr, mode } while completing first-time signup
+  const [pendingAuth, setPendingAuth] = useState(null) // { addr } while completing first-time signup
   const [profileVersion, setProfileVersion] = useState(0)
   const [walletMenuOpen, setWalletMenuOpen] = useState(false)
   const [walletError, setWalletError] = useState('')
@@ -215,7 +212,7 @@ export default function App() {
     }
   }
 
-  const finishWalletSignIn = async (addr, mode) => {
+  const finishWalletSignIn = async (addr) => {
     let alreadyExists = hasSavedProfile(addr)
     setWalletError('')
     setWalletMenuOpen(false)
@@ -231,12 +228,11 @@ export default function App() {
 
     if (!alreadyExists) {
       // Do NOT sign in or create a default profile until they complete signup
-      setPendingAuth({ addr, mode })
+      setPendingAuth({ addr })
       setProfileModal({ open: true, isFirstTime: true })
     } else {
       setPendingAuth(null)
       setConnected(true)
-      setWalletMode(mode)
       setWalletAddr(addr)
       const saved = loadProfileMeta(addr)
       showToast(`Signed in as ${saved.displayName}`)
@@ -247,15 +243,10 @@ export default function App() {
     setWalletError('')
     try {
       const addr = await connectAdenaWallet()
-      finishWalletSignIn(addr, 'adena')
+      await finishWalletSignIn(addr)
     } catch (err) {
       setWalletError(err?.message || 'Could not connect Adena Wallet')
     }
-  }
-
-  // Default Sandbox connect = Bug Hunter (DEMO_ACCOUNTS.hacker)
-  const handleConnectSandbox = (addr = DEMO_ACCOUNTS.hacker) => {
-    finishWalletSignIn(addr, 'demo')
   }
 
   const handleDisconnect = () => {
@@ -274,7 +265,6 @@ export default function App() {
     syncProfileToSupabase(targetAddr, updatedMeta)
     if (pendingAuth) {
       setConnected(true)
-      setWalletMode(pendingAuth.mode)
       setWalletAddr(pendingAuth.addr)
       setPendingAuth(null)
     }
@@ -328,28 +318,31 @@ export default function App() {
     )
   }
 
-  const openProtocolOwnerApplication = () => {
+  const openProtocolOwnerApplication = async () => {
     setProfileModal({ open: false, isFirstTime: false })
     setWalletMenuOpen(false)
-    // Start a brand-new professional protocol profile (in Sandbox mode, assign a fresh protocol wallet)
-    if (!connected) {
-      if (pendingAuth?.mode === 'adena') {
-        setPendingAuth(pendingAuth)
-      } else {
-        setPendingAuth({ addr: createFreshSandboxProtocolAddress(), mode: 'demo' })
+    if (!connected && !pendingAuth?.addr) {
+      try {
+        const addr = await connectAdenaWallet()
+        setPendingAuth({ addr })
+        setCreateModal({ open: true, isProtocolApplication: true })
+      } catch (err) {
+        setWalletError(err?.message || 'Connect Adena Wallet to apply as a Protocol Owner')
+        setWalletMenuOpen(true)
       }
+      return
     }
     setCreateModal({ open: true, isProtocolApplication: true })
   }
 
-  const activeCallerAddr = connected ? walletAddr : DEMO_ACCOUNTS.hacker
+  const activeCallerAddr = connected ? walletAddr : ''
   const currentProfile = useMemo(
     () => (connected ? loadProfileMeta(walletAddr) : null),
     [connected, walletAddr, profileVersion]
   )
   const priceUsd = gnotPrice.priceUsd
 
-  // --- Contract Actions (Adena or Sandbox) ---
+  // --- On-Chain Contract Actions (Adena Wallet) ---
 
   const handleCreateBounty = async ({
     title,
@@ -369,23 +362,21 @@ export default function App() {
       throw new Error('Escrow lock amount must be greater than 0')
     }
 
-    const effectiveMode = pendingAuth?.mode || (connected ? walletMode : 'demo')
-    const effectiveAddr =
-      pendingAuth?.addr ||
-      (connected ? walletAddr : upgradeToOwner ? createFreshSandboxProtocolAddress() : DEMO_ACCOUNTS.owner)
-
-    if (effectiveMode === 'adena') {
-      await executeAdenaCreateBounty({
-        caller: effectiveAddr,
-        title,
-        rules,
-        severityTiers,
-        lockedAmount,
-        platformFeeUgnot: platformFeeUgnot || 0,
-      })
+    const effectiveAddr = pendingAuth?.addr || (connected ? walletAddr : '')
+    if (!effectiveAddr) {
+      throw new Error('Connect Adena Wallet to lock GNOT in escrow')
     }
 
-    if (effectiveAddr && (upgradeToOwner || logoUrl)) {
+    await executeAdenaCreateBounty({
+      caller: effectiveAddr,
+      title,
+      rules,
+      severityTiers,
+      lockedAmount,
+      platformFeeUgnot: platformFeeUgnot || 0,
+    })
+
+    if (upgradeToOwner || logoUrl) {
       const cleanGithub = (githubUrl || '')
         .trim()
         .replace(/^https?:\/\/(www\.)?github\.com\//i, '')
@@ -425,7 +416,6 @@ export default function App() {
       saveProfileMeta(effectiveAddr, nextMeta)
       syncProfileToSupabase(effectiveAddr, nextMeta)
       setConnected(true)
-      setWalletMode(effectiveMode)
       setWalletAddr(effectiveAddr)
       setPendingAuth(null)
       setProfileVersion((v) => v + 1)
@@ -488,11 +478,14 @@ export default function App() {
   }
 
   const handleSubmitHash = async (bountyID, commitHash) => {
+    if (!connected || !walletAddr) {
+      throw new Error('Connect Adena Wallet to commit your SHA-256 bug proof on-chain')
+    }
     const bounty = state.bounties.find((b) => b.id === bountyID)
     if (!bounty) throw new Error('Bounty not found')
     if (bounty.status === 'CLOSED') throw new Error('Bounty is closed')
 
-    const hackerAddr = connected ? walletAddr : DEMO_ACCOUNTS.hacker
+    const hackerAddr = walletAddr
     if (hackerAddr === bounty.owner) {
       throw new Error('Bounty owner cannot submit a report to their own bounty')
     }
@@ -505,7 +498,7 @@ export default function App() {
     const trust = computeTrustScore({
       connected,
       profile: currentProfile,
-      validPaidCount: connected ? slotStatus.validPaid : 0,
+      validPaidCount: slotStatus.validPaid,
     })
     if (trust.isBlocked) {
       throw new Error(
@@ -517,13 +510,11 @@ export default function App() {
       throw new Error('Duplicate commitHash already submitted for this bounty')
     }
 
-    if (connected && walletMode === 'adena') {
-      await executeAdenaCall({
-        caller: walletAddr,
-        func: 'SubmitHash',
-        args: [bountyID, commitHash],
-      })
-    }
+    await executeAdenaCall({
+      caller: walletAddr,
+      func: 'SubmitHash',
+      args: [bountyID, commitHash],
+    })
 
     setState((prev) => {
       if (prev.reports.some((r) => r.bountyID === bountyID && r.commitHash === commitHash)) {
@@ -550,19 +541,18 @@ export default function App() {
   }
 
   const handleApproveAndPay = async (reportID, amount) => {
+    if (!connected || !walletAddr) throw new Error('Connect Adena Wallet to approve and pay')
     const report = state.reports.find((r) => r.id === reportID)
     const bounty = state.bounties.find((b) => b.id === report?.bountyID)
     if (!report || !bounty) throw new Error('Report or bounty not found')
     if (amount <= 0 || amount > bounty.lockedAmount) {
       throw new Error('Payout amount must be positive and within locked escrow balance')
     }
-    if (connected && walletMode === 'adena') {
-      await executeAdenaCall({
-        caller: walletAddr,
-        func: 'ApproveAndPay',
-        args: [reportID, amount],
-      })
-    }
+    await executeAdenaCall({
+      caller: walletAddr,
+      func: 'ApproveAndPay',
+      args: [reportID, amount],
+    })
     const frozenUsd = ugnotToUsd(amount, priceUsd)
     const updatedBounty = {
       ...bounty,
@@ -628,13 +618,12 @@ export default function App() {
     if (computed !== report.commitHash) {
       throw new Error('Commit hash mismatch: sha256(reportText + salt) does not match stored commitHash')
     }
-    if (connected && walletMode === 'adena') {
-      await executeAdenaCall({
-        caller: walletAddr,
-        func: 'RevealAndDispute',
-        args: [reportID, reportText, salt],
-      })
-    }
+    if (!connected || !walletAddr) throw new Error('Connect Adena Wallet to reveal and open mediation')
+    await executeAdenaCall({
+      caller: walletAddr,
+      func: 'RevealAndDispute',
+      args: [reportID, reportText, salt],
+    })
     const newDispute = {
       reportID,
       bountyID: report.bountyID,
@@ -659,12 +648,13 @@ export default function App() {
     }))
   }
 
-  const handleJudgeVote = async (reportID, approve, payoutAmount, judgeAddr) => {
+  const handleJudgeVote = async (reportID, approve, payoutAmount) => {
+    if (!connected || !walletAddr) throw new Error('Connect a seated council judge Adena wallet to vote')
     const dispute = state.disputes[reportID]
     const report = state.reports.find((r) => r.id === reportID)
     const bounty = state.bounties.find((b) => b.id === report?.bountyID)
     if (!dispute || dispute.status !== 'OPEN') throw new Error('Dispute is not open')
-    const voter = connected && walletMode === 'adena' ? walletAddr : judgeAddr
+    const voter = walletAddr
     if (dispute.votes[voter]) throw new Error('This judge has already voted on this dispute')
 
     const priorPaid = dispute.isEscalation ? dispute.priorPaid || 0 : 0
@@ -678,13 +668,11 @@ export default function App() {
         throw new Error('Payout exceeds locked bounty balance')
       }
     }
-    if (connected && walletMode === 'adena') {
-      await executeAdenaCall({
-        caller: walletAddr,
-        func: 'JudgeVote',
-        args: [reportID, approve, payoutAmount],
-      })
-    }
+    await executeAdenaCall({
+      caller: walletAddr,
+      func: 'JudgeVote',
+      args: [reportID, approve, payoutAmount],
+    })
 
     const updatedVotesPreview = { ...dispute.votes, [voter]: { approve, payoutAmount } }
     const previewApprovals = Object.values(updatedVotesPreview).filter((v) => v.approve).length
@@ -795,10 +783,9 @@ export default function App() {
   }
 
   const handleRequestWithdraw = async (bountyID) => {
+    if (!connected || !walletAddr) throw new Error('Connect Adena Wallet to request withdrawal')
     const bounty = state.bounties.find((b) => b.id === bountyID)
-    if (connected && walletMode === 'adena') {
-      await executeAdenaCall({ caller: walletAddr, func: 'RequestWithdraw', args: [bountyID] })
-    }
+    await executeAdenaCall({ caller: walletAddr, func: 'RequestWithdraw', args: [bountyID] })
     const nowSec = Math.floor(Date.now() / 1000)
     if (bounty) {
       upsertBountyToSupabase({ ...bounty, status: 'WITHDRAW_PENDING', withdrawRequestedAt: nowSec })
@@ -814,6 +801,7 @@ export default function App() {
   }
 
   const handleExecuteWithdraw = async (bountyID) => {
+    if (!connected || !walletAddr) throw new Error('Connect Adena Wallet to execute withdrawal')
     const bounty = state.bounties.find((b) => b.id === bountyID)
     if (!bounty || bounty.status !== 'WITHDRAW_PENDING') {
       throw new Error('Withdrawal has not been requested')
@@ -828,25 +816,12 @@ export default function App() {
     if (openDisp) {
       throw new Error('Cannot withdraw while an active dispute exists for this bounty')
     }
-    if (connected && walletMode === 'adena') {
-      await executeAdenaCall({ caller: walletAddr, func: 'ExecuteWithdraw', args: [bountyID] })
-    }
+    await executeAdenaCall({ caller: walletAddr, func: 'ExecuteWithdraw', args: [bountyID] })
     upsertBountyToSupabase({ ...bounty, lockedAmount: 0, status: 'CLOSED' })
     setState((prev) => ({
       ...prev,
       bounties: prev.bounties.map((b) =>
         b.id === bountyID ? { ...b, lockedAmount: 0, status: 'CLOSED' } : b
-      ),
-    }))
-  }
-
-  const handleSimFastForward = async (bountyID) => {
-    setState((prev) => ({
-      ...prev,
-      bounties: prev.bounties.map((b) =>
-        b.id === bountyID
-          ? { ...b, withdrawRequestedAt: Math.floor(Date.now() / 1000) - WITHDRAW_TIMELOCK_SEC - 60 }
-          : b
       ),
     }))
   }
@@ -1143,26 +1118,32 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handleConnectAdena}
-                    className="w-full py-2.5 px-4 rounded-xl bg-[#0A0A0C] text-white text-xs font-semibold hover:bg-zinc-800 transition flex items-center justify-between cursor-pointer"
+                    className="w-full py-2.5 px-4 rounded-xl bg-[#0A0A0C] text-white text-xs font-bold hover:bg-zinc-800 transition flex items-center justify-between cursor-pointer"
                   >
-                    <span>Adena Wallet</span>
+                    <span className="inline-flex items-center gap-2">
+                      <Wallet className="w-3.5 h-3.5 text-[#E8FF2A]" />
+                      Adena Wallet
+                    </span>
                     <span className="text-[10px] text-zinc-400">
-                      {hasAdena() ? 'Detected' : 'Install'}
+                      {hasAdena() ? 'Detected' : 'Extension'}
                     </span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => handleConnectSandbox(DEMO_ACCOUNTS.hacker)}
-                    className="w-full mt-2 py-2.5 px-4 rounded-xl bg-[#E8FF2A] text-black text-xs font-bold hover:bg-[#d7ee1a] transition flex items-center justify-between cursor-pointer"
-                  >
-                    <span>Sandbox Wallet</span>
-                    <span className="text-[10px] font-semibold">Bug Hunter</span>
-                  </button>
+                  {!hasAdena() && (
+                    <a
+                      href="https://adena.app"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-2 w-full py-2 px-3 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-[11px] font-semibold text-zinc-700 flex items-center justify-between transition"
+                    >
+                      <span>Install Adena Wallet</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
                   {walletError && (
                     <p className="mt-2.5 text-[11px] text-red-600 leading-snug">{walletError}</p>
                   )}
                   <p className="mt-2.5 text-[10px] text-zinc-500 leading-snug">
-                    Sign up as a Bug Hunter in seconds, or apply as a Protocol Owner with a $500 GNOT escrow.
+                    Gno.land uses native <span className="font-mono">g1...</span> addresses via Adena Wallet.
                   </p>
                 </div>
               )}
@@ -1481,9 +1462,9 @@ export default function App() {
           gnotPrice={gnotPrice}
           connected={connected}
           walletAddr={walletAddr}
+          walletError={walletError}
           profileVersion={profileVersion}
           onConnectAdena={handleConnectAdena}
-          onConnectSandbox={() => handleConnectSandbox(DEMO_ACCOUNTS.hacker)}
           onTogglePrivacy={handleToggleLeaderboardPrivacy}
           onBack={() => navigate('home')}
           onSelectBounty={openBountyPage}
@@ -1526,10 +1507,9 @@ export default function App() {
           walletAddr={activeCallerAddr}
           currentProfile={currentProfile}
           gnotPrice={gnotPrice}
-          walletMode={connected ? walletMode : 'demo'}
           onClose={() => navigate('home')}
           onOpenEditProfile={() => setProfileModal({ open: true, isFirstTime: false })}
-          onConnectPrompt={() => handleConnectSandbox(DEMO_ACCOUNTS.hacker)}
+          onConnectPrompt={handleConnectAdena}
           onSelectProfile={openPublicProfile}
           onSubmitHash={handleSubmitHash}
           onApproveAndPay={handleApproveAndPay}
@@ -1537,22 +1517,19 @@ export default function App() {
           onJudgeVote={handleJudgeVote}
           onRequestWithdraw={handleRequestWithdraw}
           onExecuteWithdraw={handleExecuteWithdraw}
-          onSimFastForward={handleSimFastForward}
         />
       )}
 
       {view === 'profile' && (
         <ProfilePage
           connected={connected}
-          walletMode={walletMode}
           walletAddr={walletAddr}
+          walletError={walletError}
           profileVersion={profileVersion}
           gnotPrice={gnotPrice}
           state={state}
           onBack={() => navigate('home')}
           onConnectAdena={handleConnectAdena}
-          onConnectSandbox={() => handleConnectSandbox(DEMO_ACCOUNTS.hacker)}
-          onSwitchSandboxAccount={(addr) => handleConnectSandbox(addr)}
           onDisconnect={handleDisconnect}
           onSelectBounty={openBountyPage}
           onOpenCreateBounty={() => setCreateModal({ open: true, isProtocolApplication: false })}
@@ -1587,7 +1564,6 @@ export default function App() {
         <CreateBountyModal
           isProtocolApplication={createModal.isProtocolApplication}
           gnotPrice={gnotPrice}
-          walletMode={connected ? walletMode : pendingAuth?.mode || 'demo'}
           onClose={() => {
             if (!connected && pendingAuth) setPendingAuth(null)
             setCreateModal({ open: false, isProtocolApplication: false })

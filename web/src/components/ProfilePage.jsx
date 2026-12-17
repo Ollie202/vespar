@@ -3,7 +3,6 @@ import {
   ArrowLeft,
   ArrowRight,
   Award,
-  Building2,
   Check,
   Copy,
   ExternalLink,
@@ -14,14 +13,13 @@ import {
   Pencil,
   Plus,
   ShieldCheck,
-  UserCheck,
   Wallet,
 } from 'lucide-react'
 import {
-  DEMO_ACCOUNTS,
   ROLE_LABELS,
   formatGNOT,
   formatUSD,
+  hasAdena,
   loadProfileMeta,
   shortenAddr,
   shortenHash,
@@ -32,19 +30,16 @@ import { ProfileAvatar } from './ProfileSetupModal'
 
 export function ProfilePage({
   connected,
-  walletMode,
   walletAddr,
+  walletError = '',
   profileVersion,
   gnotPrice,
   state,
   onBack,
   onConnectAdena,
-  onConnectSandbox,
-  onSwitchSandboxAccount,
   onDisconnect,
   onSelectBounty,
   onOpenCreateBounty,
-  onApplyProtocolOwner,
   onOpenEditProfile,
 }) {
   const [activeTab, setActiveTab] = useState('submissions')
@@ -70,17 +65,23 @@ export function ProfilePage({
             <button
               type="button"
               onClick={onConnectAdena}
-              className="w-full py-3 rounded-full bg-white text-black text-xs font-bold hover:bg-zinc-200 transition cursor-pointer"
+              className="w-full py-3 rounded-full bg-[#E8FF2A] text-black text-xs font-extrabold hover:bg-[#d7ee1a] transition cursor-pointer"
             >
               Connect Adena Wallet
             </button>
-            <button
-              type="button"
-              onClick={onConnectSandbox}
-              className="w-full py-3 rounded-full bg-[#E8FF2A] text-black text-xs font-bold hover:bg-[#d7ee1a] transition cursor-pointer"
-            >
-              Continue with Sandbox Wallet
-            </button>
+            {!hasAdena() && (
+              <a
+                href="https://adena.app"
+                target="_blank"
+                rel="noreferrer"
+                className="w-full py-2.5 rounded-full bg-white/[0.06] hover:bg-white/12 border border-white/10 text-zinc-200 text-xs font-semibold transition inline-flex items-center justify-center gap-1.5"
+              >
+                Install Adena Wallet <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            )}
+            {walletError && (
+              <p className="text-[11px] text-red-400 leading-snug pt-1">{walletError}</p>
+            )}
           </div>
         </div>
       </section>
@@ -315,34 +316,6 @@ export function ProfilePage({
               </div>
             </div>
           </div>
-
-          {/* Sandbox Role Switcher — Bug Hunter FIRST */}
-          {walletMode === 'demo' && (
-            <div className="mt-6 pt-5 border-t border-white/10 flex flex-wrap items-center gap-2">
-              <span className="text-[11px] font-semibold text-zinc-500 mr-1 inline-flex items-center gap-1">
-                <UserCheck className="w-3.5 h-3.5" /> Switch Sandbox Identity:
-              </span>
-              {[
-                { label: 'Bug Hunter (0xKestrel)', addr: DEMO_ACCOUNTS.hacker },
-                { label: 'Protocol Owner', addr: DEMO_ACCOUNTS.owner },
-                { label: 'Judge #1', addr: DEMO_ACCOUNTS.judge1 },
-                { label: 'Judge #2', addr: DEMO_ACCOUNTS.judge2 },
-              ].map((acc) => (
-                <button
-                  key={acc.addr}
-                  type="button"
-                  onClick={() => onSwitchSandboxAccount(acc.addr)}
-                  className={`px-3 py-1.5 rounded-full text-[11px] font-semibold transition cursor-pointer ${
-                    walletAddr === acc.addr
-                      ? 'bg-white text-black'
-                      : 'bg-white/[0.05] text-zinc-300 hover:bg-white/10'
-                  }`}
-                >
-                  {acc.label}
-                </button>
-              ))}
-            </div>
-          )}
         </div>
 
         {/* 4 Key Metrics */}
