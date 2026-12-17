@@ -12,6 +12,7 @@ import {
 import {
   formatGNOT,
   formatUSD,
+  hasAdena,
   loadProfileMeta,
   shortenAddr,
   ugnotToUsd,
@@ -99,6 +100,66 @@ export function LeaderboardView({
   const mySlotInfo = connected ? computeSubmissionSlots(walletAddr, state.reports) : null
   const myHunterRow = myHunterIdx >= 0 ? hunterRows[myHunterIdx] : null
   const myProtocolRow = myProtocolIdx >= 0 ? protocolRows[myProtocolIdx] : null
+
+  if (!connected) {
+    return (
+      <section className="flex-1 bg-dot-dark text-white py-14 md:py-20 px-4 sm:px-6 flex items-center justify-center">
+        <div className="max-w-md w-full">
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-400 hover:text-white transition mb-6 cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" /> Back to Bounties
+          </button>
+
+          <div className="rounded-3xl bg-[#0D0D10] border border-white/15 p-8 text-center shadow-2xl">
+            <div className="w-14 h-14 rounded-2xl bg-[#E8FF2A] text-black flex items-center justify-center mx-auto mb-5 shadow-lg">
+              <Trophy className="w-7 h-7" />
+            </div>
+
+            <div className="text-[11px] font-bold uppercase tracking-widest text-zinc-400 mb-1.5">
+              Connect to Gno.land
+            </div>
+            <h1 className="text-2xl font-extrabold text-white tracking-tight">
+              Unlock the Leaderboard
+            </h1>
+            <p className="text-xs text-zinc-400 mt-2 leading-relaxed">
+              Connect your wallet to see your live rank, top security researchers, verified payout history, and clickable hiring profiles.
+            </p>
+
+            <div className="mt-6 space-y-2.5 text-left">
+              <button
+                type="button"
+                onClick={onConnectAdena}
+                className="w-full py-3 px-4 rounded-xl bg-white text-black text-xs font-bold hover:bg-zinc-200 transition flex items-center justify-between cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Wallet className="w-3.5 h-3.5" /> Adena Wallet
+                </span>
+                <span className="text-[10px] font-semibold text-zinc-500">
+                  {hasAdena() ? 'Detected' : 'Install'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onConnectSandbox}
+                className="w-full py-3 px-4 rounded-xl bg-[#E8FF2A] text-black text-xs font-extrabold hover:bg-[#d7ee1a] transition flex items-center justify-between cursor-pointer"
+              >
+                <span>Sandbox Wallet</span>
+                <span className="text-[10px] font-semibold">Bug Hunter</span>
+              </button>
+            </div>
+
+            <p className="mt-4 text-[11px] text-zinc-500 leading-snug">
+              Sign up as a Bug Hunter in seconds to track your rank and verified findings on Vespar.
+            </p>
+          </div>
+        </div>
+      </section>
+    )
+  }
 
   return (
     <section className="flex-1 bg-dot-dark text-white py-10 md:py-14 px-4 sm:px-6">
@@ -198,106 +259,72 @@ export function LeaderboardView({
           </div>
         </div>
 
-        {/* Connect Prompt OR Connected User's Live Position Card */}
-        {!connected ? (
-          <div className="mb-6 rounded-3xl bg-[#0D0D10] border border-[#E8FF2A]/25 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-start sm:items-center gap-3.5">
-              <div className="w-11 h-11 rounded-2xl bg-[#E8FF2A] text-black flex items-center justify-center shrink-0">
-                <Wallet className="w-5 h-5" />
-              </div>
-              <div>
-                <h2 className="text-sm font-extrabold text-white">
-                  Connect your wallet to see your live rank
-                </h2>
-                <p className="text-xs text-zinc-400 mt-0.5">
-                  Track your position on the Vespar Leaderboard, verified findings, and public hiring profile.
-                </p>
-              </div>
+        {/* Connected User's Live Position Card */}
+        <div className="mb-6 rounded-3xl bg-[#0D0D10] border border-[#E8FF2A]/35 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-4 min-w-0">
+            <div className="w-11 h-11 rounded-full bg-[#E8FF2A] text-black font-extrabold text-sm flex items-center justify-center shrink-0">
+              {tab === 'hunters'
+                ? myHunterIdx >= 0
+                  ? `#${myHunterIdx + 1}`
+                  : '—'
+                : myProtocolIdx >= 0
+                  ? `#${myProtocolIdx + 1}`
+                  : '—'}
             </div>
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={onConnectAdena}
-                className="px-4 py-2 rounded-full bg-white text-black text-xs font-bold hover:bg-zinc-200 transition cursor-pointer"
-              >
-                Connect Adena
-              </button>
-              <button
-                type="button"
-                onClick={onConnectSandbox}
-                className="px-4 py-2 rounded-full bg-[#E8FF2A] text-black text-xs font-extrabold hover:bg-[#d7ee1a] transition cursor-pointer"
-              >
-                Sandbox Wallet
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="mb-6 rounded-3xl bg-[#0D0D10] border border-[#E8FF2A]/35 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-4 min-w-0">
-              <div className="w-11 h-11 rounded-full bg-[#E8FF2A] text-black font-extrabold text-sm flex items-center justify-center shrink-0">
-                {tab === 'hunters'
-                  ? myHunterIdx >= 0
-                    ? `#${myHunterIdx + 1}`
-                    : '—'
-                  : myProtocolIdx >= 0
-                    ? `#${myProtocolIdx + 1}`
-                    : '—'}
-              </div>
-              <ProfileAvatar profile={myProfile} address={walletAddr} size="md" />
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#E8FF2A]">
-                    Your Position
+            <ProfileAvatar profile={myProfile} address={walletAddr} size="md" />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#E8FF2A]">
+                  Your Position
+                </span>
+                {mySlotInfo && tab === 'hunters' && (
+                  <span className="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-white/10 text-zinc-300">
+                    {mySlotInfo.rank}
                   </span>
-                  {mySlotInfo && tab === 'hunters' && (
-                    <span className="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-white/10 text-zinc-300">
-                      {mySlotInfo.rank}
-                    </span>
-                  )}
-                </div>
-                <div className="text-base font-extrabold text-white truncate">
-                  {myProfile?.displayName || shortenAddr(walletAddr)}
-                </div>
-                <div className="text-xs text-zinc-400">
-                  {tab === 'hunters'
-                    ? myHunterRow
-                      ? `Ranked #${myHunterIdx + 1} of ${hunterRows.length} · ${myHunterRow.paidReports} valid finding${myHunterRow.paidReports === 1 ? '' : 's'} paid`
-                      : 'Unranked yet — submit your first valid bug report to enter the leaderboard.'
-                    : myProtocolRow
-                      ? `Ranked #${myProtocolIdx + 1} of ${protocolRows.length} · ${myProtocolRow.paidOnTime} paid on time`
-                      : 'Not listed as a protocol owner yet.'}
-                </div>
+                )}
               </div>
-            </div>
-
-            <div className="flex items-center justify-between sm:justify-end gap-4 shrink-0">
-              <div className="sm:text-right">
-                <div className="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold">
-                  {tab === 'hunters' ? 'Your Earnings' : 'Active Escrow'}
-                </div>
-                <div className="text-lg font-extrabold text-[#E8FF2A]">
-                  {tab === 'hunters'
-                    ? formatUSD(myHunterRow?.earnedUsd || 0)
-                    : formatUSD(ugnotToUsd(myProtocolRow?.locked || 0, priceUsd))}
-                </div>
+              <div className="text-base font-extrabold text-white truncate">
+                {myProfile?.displayName || shortenAddr(walletAddr)}
               </div>
-              <button
-                type="button"
-                onClick={() =>
-                  tab === 'hunters'
-                    ? onSelectProfile?.(walletAddr)
-                    : myProtocolRow?.firstBountyId
-                      ? onSelectBounty?.(myProtocolRow.firstBountyId)
-                      : onBack?.()
-                }
-                className="px-4 py-2 rounded-full bg-white text-black hover:bg-[#E8FF2A] text-xs font-bold transition inline-flex items-center gap-1 cursor-pointer"
-              >
-                {tab === 'hunters' ? 'Public Profile' : 'View Program'}
-                <ArrowUpRight className="w-3.5 h-3.5" />
-              </button>
+              <div className="text-xs text-zinc-400">
+                {tab === 'hunters'
+                  ? myHunterRow
+                    ? `Ranked #${myHunterIdx + 1} of ${hunterRows.length} · ${myHunterRow.paidReports} valid finding${myHunterRow.paidReports === 1 ? '' : 's'} paid`
+                    : 'Unranked yet — submit your first valid bug report to enter the leaderboard.'
+                  : myProtocolRow
+                    ? `Ranked #${myProtocolIdx + 1} of ${protocolRows.length} · ${myProtocolRow.paidOnTime} paid on time`
+                    : 'Not listed as a protocol owner yet.'}
+              </div>
             </div>
           </div>
-        )}
+
+          <div className="flex items-center justify-between sm:justify-end gap-4 shrink-0">
+            <div className="sm:text-right">
+              <div className="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold">
+                {tab === 'hunters' ? 'Your Earnings' : 'Active Escrow'}
+              </div>
+              <div className="text-lg font-extrabold text-[#E8FF2A]">
+                {tab === 'hunters'
+                  ? formatUSD(myHunterRow?.earnedUsd || 0)
+                  : formatUSD(ugnotToUsd(myProtocolRow?.locked || 0, priceUsd))}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                tab === 'hunters'
+                  ? onSelectProfile?.(walletAddr)
+                  : myProtocolRow?.firstBountyId
+                    ? onSelectBounty?.(myProtocolRow.firstBountyId)
+                    : onBack?.()
+              }
+              className="px-4 py-2 rounded-full bg-white text-black hover:bg-[#E8FF2A] text-xs font-bold transition inline-flex items-center gap-1 cursor-pointer"
+            >
+              {tab === 'hunters' ? 'Public Profile' : 'View Program'}
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
 
         {/* Table */}
         {tab === 'hunters' ? (
