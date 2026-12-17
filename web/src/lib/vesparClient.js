@@ -280,7 +280,7 @@ export function loadProfileMeta(address) {
       github: 'Ollie202',
       githubConnected: true,
       githubRepos: 12,
-      portfolioUrl: 'https://vespar.vercel.app',
+      portfolioUrl: 'https://vespar.site',
       avatarDataUrl: '/logo.png',
       companyLogoUrl: '/logo.png',
     },

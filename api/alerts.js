@@ -5,7 +5,7 @@
 //   - action: "test"            -> Sends a live test alert email to verify Resend delivery
 
 const RESEND_API_URL = 'https://api.resend.com/emails'
-const APP_URL = 'https://vespar.vercel.app'
+const APP_URL = 'https://vespar.site'
 
 function isValidEmail(email = '') {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email).trim())

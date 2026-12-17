@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://vespar.vercel.app"><img src="https://img.shields.io/badge/Live%20App-vespar.vercel.app-E8FF2A?style=for-the-badge&logo=vercel&logoColor=000000" alt="Live App" /></a>
+  <a href="https://vespar.site"><img src="https://img.shields.io/badge/Live%20App-vespar.site-E8FF2A?style=for-the-badge&logo=vercel&logoColor=000000" alt="Live App" /></a>
   <a href="https://onyx.testnets.gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/v2/vespar"><img src="https://img.shields.io/badge/Gno.land-v2%2Fvespar-10b981?style=for-the-badge" alt="On-Chain Realm" /></a>
   <img src="https://img.shields.io/badge/Gno%20Tests-19%2F19%20PASS-22c55e?style=for-the-badge" alt="19/19 Gno Tests Passing" />
   <img src="https://img.shields.io/badge/Wallet-Adena%20Native-111111?style=for-the-badge" alt="Adena Native" />
@@ -25,7 +25,7 @@
 
 | Resource | Link / Path |
 | --- | --- |
-| **Live Web App (Vercel)** | https://vespar.vercel.app |
+| **Live Web App** | https://vespar.site |
 | **On-Chain Realm (`gnoweb` Home)** | https://onyx.testnets.gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/v2/vespar |
 | **Single Bounty + `vesparseal` Badge** | https://onyx.testnets.gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/v2/vespar:bounty/1 |
 | **Active 3-Judge Council & Audit Log** | https://onyx.testnets.gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/v2/vespar:judges |

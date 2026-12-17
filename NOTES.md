@@ -110,7 +110,7 @@ Vespar is **not** a Solidity app ported to Go — it leans directly into capabil
 
 ## 5. Live Deployment & Verification Proof
 
-- **Live Web App (Vercel):** https://vespar.vercel.app
+- **Live Web App:** https://vespar.site (Vercel mirror: https://vespar.vercel.app)
 - **Fallback Web Mirror (Railway):** https://vespar-web-production.up.railway.app/
 - **GitHub Repository:** https://github.com/Ollie202/vespar
 - **Onyx Testnet Realm (`v2/vespar`):** https://onyx.testnets.gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/v2/vespar (Height `1910227`, TX `VMmpG4VrUkTB9GyEeAGFet6S3HMUVSWLvW0gjEb8tVw=`)

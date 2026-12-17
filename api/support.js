@@ -21,7 +21,7 @@ COMPLETE KNOWLEDGE OF VESPAR (EVERY DETAIL OF THIS BUILD):
 - Built natively in Gno on Gno.land (Onyx Testnet chain ID: onyx-1, RPC: rpc.onyx.testnets.gno.land:443).
 - Live Escrow Realm: gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/v2/vespar
 - Live Embeddable Trust Mark Package: gno.land/p/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vesparseal (any Gno protocol can import vesparseal.RenderSeal(...) to embed a live "Protected by Vespar" escrow badge inside its own gnoweb Render() page).
-- Zero-Frontend gnoweb Resilience: Even if vespar.vercel.app goes offline, every locked GNOT balance, withdrawal countdown, vesparseal badge, submitted hash, and judge audit log stays 100% live and callable directly on-chain via gnoweb:
+- Zero-Frontend gnoweb Resilience: Even if vespar.site goes offline, every locked GNOT balance, withdrawal countdown, vesparseal badge, submitted hash, and judge audit log stays 100% live and callable directly on-chain via gnoweb:
   - Home: https://onyx.testnets.gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/v2/vespar
   - Bounty page: ...v2/vespar:bounty/<id>
   - Judges & immutable audit log: ...v2/vespar:judges
@@ -77,7 +77,7 @@ async function callOpenRouter(apiKey, model, chatMessages) {
     headers: {
       Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json',
-      'HTTP-Referer': 'https://vespar.vercel.app',
+      'HTTP-Referer': 'https://vespar.site',
       'X-Title': 'Vespar Support Assistant',
     },
     body: JSON.stringify({
