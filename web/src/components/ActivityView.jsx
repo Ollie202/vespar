@@ -7,6 +7,8 @@ import {
   CheckCircle2,
   Copy,
   ExternalLink,
+  Eye,
+  EyeOff,
   Gavel,
   History,
   Lock,
@@ -27,13 +29,19 @@ import { ProfileAvatar } from './ProfileSetupModal'
 export function ActivityView({
   state,
   gnotPrice,
+  connected = false,
+  walletAddr = '',
+  profileVersion = 0,
+  onToggleHacktivityPrivacy,
   onBack,
   onSelectBounty,
   onSelectProfile,
 }) {
+  void profileVersion
   const [tab, setTab] = useState('all') // 'all' | 'payouts' | 'disclosures' | 'council'
   const [copiedJudge, setCopiedJudge] = useState('')
   const priceUsd = gnotPrice?.priceUsd || 1.0
+  const myProfile = connected ? loadProfileMeta(walletAddr) : null
 
   // Build public Hacktivity feed (strictly excludes OPEN / unpatched private disputes to honor Embargo policy)
   const settledReports = state.reports
@@ -59,6 +67,7 @@ export function ActivityView({
         hackerAddr: r.hacker,
         hunterMeta,
         hunterName: hunterMeta?.displayName || shortenAddr(r.hacker),
+        isAnonymous: Boolean(hunterMeta?.hideFromHacktivity),
         commitHash: r.commitHash,
         status: r.status,
         payoutUgnot: r.paidAmount,
@@ -105,14 +114,42 @@ export function ActivityView({
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-8">
           <div>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#E8FF2A]/12 border border-[#E8FF2A]/30 text-[11px] font-semibold text-[#E8FF2A] mb-3">
-              <Radio className="w-3.5 h-3.5" /> Hacktivity &amp; Coordinated Disclosures
+              <Radio className="w-3.5 h-3.5" /> Live Feed &amp; Coordinated Disclosures
             </div>
             <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
-              Security Disclosures
+              Hacktivity
             </h1>
             <p className="text-sm text-zinc-400 mt-1.5 max-w-2xl">
-              Live feed of verified Gno.land bounty payouts and post-patch coordinated disclosures. Active mediations remain strictly private between the researcher, protocol, and arbitration council until resolved.
+              Live feed of verified Gno.land bounty payouts and post-patch coordinated disclosures. Active mediations remain strictly private until resolved.
             </p>
+            {connected && onToggleHacktivityPrivacy && (
+              <div className="mt-3.5 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onToggleHacktivityPrivacy}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
+                    myProfile?.hideFromHacktivity
+                      ? 'bg-amber-500/15 text-amber-200 border-amber-400/30 hover:bg-amber-500/25'
+                      : 'bg-white/[0.06] text-zinc-200 border-white/15 hover:bg-white/12'
+                  }`}
+                >
+                  {myProfile?.hideFromHacktivity ? (
+                    <>
+                      <EyeOff className="w-3.5 h-3.5" /> Your Hacktivity: Anonymous
+                    </>
+                  ) : (
+                    <>
+                      <Eye className="w-3.5 h-3.5" /> Your Hacktivity: Public
+                    </>
+                  )}
+                </button>
+                <span className="text-[11px] text-zinc-500">
+                  {myProfile?.hideFromHacktivity
+                    ? 'Your findings display as "Discovered by Anonymous".'
+                    : 'Your findings link directly to your public profile.'}
+                </span>
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap gap-2">
@@ -267,18 +304,25 @@ export function ActivityView({
                       </h3>
 
                       <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">
-                        <span>
+                        <span className="inline-flex items-center gap-1">
                           Discovered by{' '}
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              onSelectProfile?.(item.hackerAddr)
-                            }}
-                            className="font-bold text-white hover:text-[#E8FF2A] underline decoration-white/25 underline-offset-2 transition cursor-pointer"
-                          >
-                            {item.hunterName}
-                          </button>
+                          {item.isAnonymous ? (
+                            <span className="inline-flex items-center gap-1 font-semibold text-zinc-300 italic">
+                              <EyeOff className="w-3 h-3 text-zinc-500" />
+                              Anonymous
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                onSelectProfile?.(item.hackerAddr)
+                              }}
+                              className="font-bold text-white hover:text-[#E8FF2A] underline decoration-white/25 underline-offset-2 transition cursor-pointer"
+                            >
+                              {item.hunterName}
+                            </button>
+                          )}
                         </span>
                         <span>·</span>
                         <span className="font-mono text-[11px] text-zinc-500">

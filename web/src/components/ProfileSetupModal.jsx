@@ -87,6 +87,9 @@ export function ProfileSetupModal({
   const [hideFromLeaderboard, setHideFromLeaderboard] = useState(
     isFirstTime ? false : Boolean(initialProfile?.hideFromLeaderboard)
   )
+  const [hideFromHacktivity, setHideFromHacktivity] = useState(
+    isFirstTime ? false : Boolean(initialProfile?.hideFromHacktivity)
+  )
   const [nameStatus, setNameStatus] = useState({ state: 'idle', handle: '', reason: '' })
   const [error, setError] = useState('')
   const fileRef = useRef(null)
@@ -178,6 +181,7 @@ export function ProfileSetupModal({
       xConnected: !isFirstTime && Boolean(cleanX),
       avatarDataUrl,
       hideFromLeaderboard: isFirstTime ? false : hideFromLeaderboard,
+      hideFromHacktivity: isFirstTime ? false : hideFromHacktivity,
     })
   }
 
@@ -422,6 +426,25 @@ export function ProfileSetupModal({
                   type="checkbox"
                   checked={hideFromLeaderboard}
                   onChange={(e) => setHideFromLeaderboard(e.target.checked)}
+                  className="mt-1 accent-[#E8FF2A] w-4 h-4 shrink-0 cursor-pointer"
+                />
+              </label>
+
+              {/* Hacktivity Privacy Toggle */}
+              <label className="flex items-start justify-between gap-3 rounded-2xl bg-white/[0.03] border border-white/10 p-3.5 cursor-pointer select-none">
+                <div className="flex items-start gap-2.5">
+                  <EyeOff className="w-4 h-4 text-zinc-400 mt-0.5 shrink-0" />
+                  <div>
+                    <div className="text-xs font-bold text-white">Stay anonymous on Hacktivity</div>
+                    <p className="text-[11px] text-zinc-500 leading-snug mt-0.5">
+                      Displays your settled findings as &quot;Discovered by Anonymous&quot; instead of linking to your public profile.
+                    </p>
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={hideFromHacktivity}
+                  onChange={(e) => setHideFromHacktivity(e.target.checked)}
                   className="mt-1 accent-[#E8FF2A] w-4 h-4 shrink-0 cursor-pointer"
                 />
               </label>

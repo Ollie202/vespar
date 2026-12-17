@@ -311,6 +311,21 @@ export default function App() {
     )
   }
 
+  const handleToggleHacktivityPrivacy = () => {
+    if (!connected || !walletAddr) return
+    const prev = loadProfileMeta(walletAddr)
+    const nextHidden = !prev.hideFromHacktivity
+    const updated = { ...prev, hideFromHacktivity: nextHidden }
+    saveProfileMeta(walletAddr, updated)
+    syncProfileToSupabase(walletAddr, updated)
+    setProfileVersion((v) => v + 1)
+    showToast(
+      nextHidden
+        ? 'Hacktivity privacy ON — your findings now show as Discovered by Anonymous.'
+        : 'Hacktivity privacy OFF — your findings now link to your public profile.'
+    )
+  }
+
   const openProtocolOwnerApplication = () => {
     setProfileModal({ open: false, isFirstTime: false })
     setWalletMenuOpen(false)
@@ -952,7 +967,7 @@ export default function App() {
                       : 'text-zinc-400 hover:text-white'
                 }`}
               >
-                Disclosures
+                Hacktivity
               </button>
               <button
                 type="button"
@@ -1169,7 +1184,7 @@ export default function App() {
             <div className="flex flex-col gap-1.5 text-sm font-semibold">
               {[
                 { key: 'home', label: 'Bounties' },
-                { key: 'disclosures', label: 'Disclosures' },
+                { key: 'disclosures', label: 'Hacktivity' },
                 { key: 'leaderboard', label: 'Leaderboard' },
               ].map((item) => (
                 <button
@@ -1494,6 +1509,10 @@ export default function App() {
         <ActivityView
           state={state}
           gnotPrice={gnotPrice}
+          connected={connected}
+          walletAddr={walletAddr}
+          profileVersion={profileVersion}
+          onToggleHacktivityPrivacy={handleToggleHacktivityPrivacy}
           onBack={() => navigate('home')}
           onSelectBounty={openBountyPage}
           onSelectProfile={openPublicProfile}

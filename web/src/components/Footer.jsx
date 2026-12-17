@@ -118,7 +118,7 @@ export function Footer({ onNavigate, onOpenDocs, onOpenCreate }) {
                   onClick={() => onNavigate('disclosures')}
                   className="hover:text-white transition cursor-pointer"
                 >
-                  Security Disclosures
+                  Hacktivity
                 </button>
               </li>
               <li>
