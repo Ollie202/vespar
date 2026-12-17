@@ -103,12 +103,13 @@ function buildBountyEmailHtml(bounty) {
 }
 
 async function supabaseFetch(path, options = {}) {
-  const baseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || ''
-  const key =
+  const baseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim()
+  const key = (
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
     process.env.SUPABASE_ANON_KEY ||
     process.env.VITE_SUPABASE_ANON_KEY ||
     ''
+  ).trim()
   if (!baseUrl || !key) return null
 
   const res = await fetch(`${baseUrl.replace(/\/$/, '')}/rest/v1/${path}`, {

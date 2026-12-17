@@ -6,18 +6,21 @@ export const TREASURY_ADDRESS = import.meta.env.VITE_TREASURY_ADDRESS || DEPLOYE
 
 export const NETWORK_CONFIG = {
   name: 'Onyx Testnet',
-  chainId: import.meta.env.VITE_GNO_CHAIN_ID || 'onyx-1',
-  rpcUrl: import.meta.env.VITE_GNO_RPC_URL || 'https://rpc.onyx.testnets.gno.land:443',
+  chainId: (import.meta.env.VITE_GNO_CHAIN_ID || 'onyx-1').trim(),
+  rpcUrl: (import.meta.env.VITE_GNO_RPC_URL || 'https://rpc.onyx.testnets.gno.land:443').trim(),
   gnowebBaseUrl: 'https://onyx.testnets.gno.land',
-  realmPath:
+  realmPath: (
     import.meta.env.VITE_REALM_PATH ||
-    `gno.land/r/${DEPLOYER_ADDRESS}/v2/vespar`,
-  packagePath:
+    `gno.land/r/${DEPLOYER_ADDRESS}/v2/vespar`
+  ).trim(),
+  packagePath: (
     import.meta.env.VITE_PACKAGE_PATH ||
-    `gno.land/p/${DEPLOYER_ADDRESS}/vesparseal`,
-  gnowebRealmUrl:
+    `gno.land/p/${DEPLOYER_ADDRESS}/vesparseal`
+  ).trim(),
+  gnowebRealmUrl: (
     import.meta.env.VITE_GNOWEB_URL ||
-    `https://onyx.testnets.gno.land/r/${DEPLOYER_ADDRESS}/v2/vespar`,
+    `https://onyx.testnets.gno.land/r/${DEPLOYER_ADDRESS}/v2/vespar`
+  ).trim(),
 }
 
 // Feature Switches — flip ENFORCE_TRUST_SCORE_GATE to true (or set VITE_ENFORCE_TRUST_SCORE=true)
