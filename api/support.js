@@ -38,7 +38,7 @@ COMPLETE KNOWLEDGE OF VESPAR (EVERY DETAIL OF THIS BUILD):
 - Platform fee: flat 2.5% routed atomically in the same 2-message Adena transaction (/vm.m_call CreateBounty locks 100% of the bounty pool inside r/vespar + /bank.MsgSend routes the 2.5% fee to Vespar Treasury).
 - Multi-Winner Per-Bug Caps: Protocols can choose a preset (Multi-Winner, High-Impact, Max Critical) OR manually type exact custom dollar payouts for each criticality level (Critical, High, Medium, Low). This lets a $100k pool reward dozens of valid hunters instead of 1 finding draining the whole pool.
 - Protocols upload their company logo, GitHub repository URL, website URL, Gno.land realm scope path, and program rules ("Primacy of Rules").
-- 7-Day Anti-Rug Timelock: To pull back unspent funds, the owner must call RequestWithdraw, wait 7 full days, and call ExecuteWithdraw. If ANY dispute is open, ExecuteWithdraw is blocked on-chain until resolved.
+- Pause / Resume / End Program: Protocols can Pause a bounty during major GitHub migrations or codebase upgrades (blocks NEW submissions while keeping existing pre-pause reports 100% eligible for payouts/mediation and never bypassing the 7-day timelock), Resume when ready, or End via the 7-day wind-down timelock (RequestWithdraw -> 7 days -> ExecuteWithdraw, blocked if any dispute is open).
 
 4. SUBMITTING A BUG (BUG HUNTERS)
 - Hunters NEVER open a public GitHub PR (that leaks the zero-day).

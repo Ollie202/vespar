@@ -18,6 +18,7 @@ type BountyStatus string
 
 const (
 	BountyStatusActive          BountyStatus = "ACTIVE"
+	BountyStatusPaused          BountyStatus = "PAUSED"
 	BountyStatusWithdrawPending BountyStatus = "WITHDRAW_PENDING"
 	BountyStatusClosed          BountyStatus = "CLOSED"
 )

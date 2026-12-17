@@ -64,6 +64,7 @@ import {
   upsertDisputeToSupabase,
   upsertReportToSupabase,
 } from './lib/supabase'
+import { FEATURE_FLAGS } from './config'
 import { computeSubmissionSlots, computeTrustScore } from './lib/trustScore'
 
 export default function App() {
@@ -502,7 +503,10 @@ export default function App() {
     }
     const bounty = state.bounties.find((b) => b.id === bountyID)
     if (!bounty) throw new Error('Bounty not found')
-    if (bounty.status === 'CLOSED') throw new Error('Bounty is closed')
+    if (bounty.status === 'CLOSED') throw new Error('This bounty program has ended')
+    if (bounty.status === 'PAUSED') {
+      throw new Error('This bounty is temporarily paused while the protocol updates its codebase')
+    }
 
     const hackerAddr = walletAddr
     if (hackerAddr === bounty.owner) {
@@ -829,6 +833,58 @@ export default function App() {
     })
   }
 
+  const handlePauseBounty = async (bountyID) => {
+    if (!connected || !walletAddr) throw new Error('Connect Adena Wallet to pause this bounty')
+    const bounty = state.bounties.find((b) => b.id === bountyID)
+    if (!bounty) throw new Error('Bounty not found')
+    if (bounty.owner.toLowerCase() !== walletAddr.toLowerCase()) {
+      throw new Error('Only the bounty owner can pause this program')
+    }
+    if (bounty.status !== 'ACTIVE') {
+      throw new Error('Only an ACTIVE bounty can be paused')
+    }
+    if (FEATURE_FLAGS.ONCHAIN_PAUSE_ENABLED) {
+      await executeAdenaCall({
+        caller: walletAddr,
+        func: 'PauseBounty',
+        args: [bounty.onChainId ?? bountyID],
+      })
+    }
+    const updated = { ...bounty, status: 'PAUSED' }
+    upsertBountyToSupabase(updated)
+    setState((prev) => ({
+      ...prev,
+      bounties: prev.bounties.map((b) => (b.id === bountyID ? updated : b)),
+    }))
+    showToast(`"${bounty.title}" paused — new submissions temporarily disabled`)
+  }
+
+  const handleResumeBounty = async (bountyID) => {
+    if (!connected || !walletAddr) throw new Error('Connect Adena Wallet to resume this bounty')
+    const bounty = state.bounties.find((b) => b.id === bountyID)
+    if (!bounty) throw new Error('Bounty not found')
+    if (bounty.owner.toLowerCase() !== walletAddr.toLowerCase()) {
+      throw new Error('Only the bounty owner can resume this program')
+    }
+    if (bounty.status !== 'PAUSED') {
+      throw new Error('Only a PAUSED bounty can be resumed')
+    }
+    if (FEATURE_FLAGS.ONCHAIN_PAUSE_ENABLED) {
+      await executeAdenaCall({
+        caller: walletAddr,
+        func: 'ResumeBounty',
+        args: [bounty.onChainId ?? bountyID],
+      })
+    }
+    const updated = { ...bounty, status: 'ACTIVE' }
+    upsertBountyToSupabase(updated)
+    setState((prev) => ({
+      ...prev,
+      bounties: prev.bounties.map((b) => (b.id === bountyID ? updated : b)),
+    }))
+    showToast(`"${bounty.title}" resumed — accepting new bug reports again`)
+  }
+
   const handleRequestWithdraw = async (bountyID) => {
     if (!connected || !walletAddr) throw new Error('Connect Adena Wallet to request withdrawal')
     const bounty = state.bounties.find((b) => b.id === bountyID)
@@ -901,6 +957,8 @@ export default function App() {
       if (filter === 'DEX & DeFi') return ['DEX', 'Lending', 'Staking'].includes(b.category)
       if (filter === 'DAOs & Governance') return b.category === 'DAO'
       if (filter === 'Bridges & Infra') return ['Bridge', 'Wallet', 'Infra'].includes(b.category)
+      if (filter === 'Paused') return b.status === 'PAUSED'
+      if (filter === 'Ended') return b.status === 'CLOSED' || b.status === 'WITHDRAW_PENDING'
       if (filter === 'Recently Paid') {
         return state.reports.some(
           (r) => r.bountyID === b.id && (r.status === 'Paid' || r.status === 'RESOLVED')
@@ -1334,6 +1392,8 @@ export default function App() {
                         { value: 'DAOs & Governance', label: 'DAOs & Governance' },
                         { value: 'Bridges & Infra', label: 'Bridges & Infra' },
                         { value: 'Recently Paid', label: 'Recently Paid' },
+                        { value: 'Paused', label: 'Paused Programs' },
+                        { value: 'Ended', label: 'Ended / Wind-down' },
                       ].map((opt) => (
                         <button
                           key={opt.value}
@@ -1395,12 +1455,18 @@ export default function App() {
                             className={`shrink-0 px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider ${
                               bounty.status === 'ACTIVE'
                                 ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25'
-                                : bounty.status === 'WITHDRAW_PENDING'
-                                  ? 'bg-amber-500/15 text-amber-300 border border-amber-500/25'
-                                  : 'bg-zinc-600/20 text-zinc-400 border border-zinc-600/30'
+                                : bounty.status === 'PAUSED'
+                                  ? 'bg-amber-500/15 text-amber-300 border border-amber-400/30'
+                                  : bounty.status === 'WITHDRAW_PENDING'
+                                    ? 'bg-orange-500/15 text-orange-300 border border-orange-500/30'
+                                    : 'bg-zinc-600/20 text-zinc-400 border border-zinc-600/30'
                             }`}
                           >
-                            {bounty.status}
+                            {bounty.status === 'CLOSED'
+                              ? 'ENDED'
+                              : bounty.status === 'WITHDRAW_PENDING'
+                                ? 'ENDING'
+                                : bounty.status}
                           </span>
                         </div>
 
@@ -1577,6 +1643,8 @@ export default function App() {
           onApproveAndPay={handleApproveAndPay}
           onRevealAndDispute={handleRevealAndDispute}
           onJudgeVote={handleJudgeVote}
+          onPauseBounty={handlePauseBounty}
+          onResumeBounty={handleResumeBounty}
           onRequestWithdraw={handleRequestWithdraw}
           onExecuteWithdraw={handleExecuteWithdraw}
           onOpenMediationChat={({ bountyId, reportId }) =>

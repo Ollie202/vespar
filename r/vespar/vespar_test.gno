@@ -719,3 +719,62 @@ func TestSubmissionSlotLimitAndRefundOnPayout(cur realm, t *testing.T) {
 		t.Fatalf("expected report ID 4 after slot refund, got %d", r4)
 	}
 }
+
+func TestPauseAndResumeBounty(cur realm, t *testing.T) {
+	resetState()
+
+	bountyID := fundAndCreateBounty(cur, 8_000_000, "Migration Vault", "Vault scope.", "Critical: 4 GNOT")
+
+	// Hacker submits Report #1 while bounty is ACTIVE
+	reportText := "Pre-pause rounding issue"
+	salt := "pause-salt"
+	testing.SetRealm(testing.NewUserRealm(testHackerAddr))
+	testing.SetOriginCaller(testHackerAddr)
+	r1 := SubmitHash(cross(cur), bountyID, sha256Hex(reportText, salt))
+
+	// Non-owner cannot pause
+	assertPanics(t, func() {
+		PauseBounty(cross(cur), bountyID)
+	}, "only the bounty owner can pause this bounty")
+
+	// Owner pauses bounty during 5-day GitHub migration
+	testing.SetRealm(testing.NewUserRealm(testOwnerAddr))
+	testing.SetOriginCaller(testOwnerAddr)
+	PauseBounty(cross(cur), bountyID)
+
+	if GetBounty(bountyID).Status != BountyStatusPaused {
+		t.Fatalf("expected status PAUSED, got %s", GetBounty(bountyID).Status)
+	}
+	if TotalLockedUGNOT() != 8_000_000 {
+		t.Fatalf("expected paused bounty funds still counted in TotalLockedUGNOT, got %d", TotalLockedUGNOT())
+	}
+
+	// New submissions MUST be rejected while PAUSED
+	testing.SetRealm(testing.NewUserRealm(testHackerAddr))
+	testing.SetOriginCaller(testHackerAddr)
+	assertPanics(t, func() {
+		SubmitHash(cross(cur), bountyID, sha256Hex("new-bug-during-pause", "s2"))
+	}, "bounty is currently paused")
+
+	// Pre-pause report MUST still be disputable/payable while PAUSED (anti-rug protection)
+	RevealAndDispute(cross(cur), r1, reportText, salt)
+	if GetDispute(r1) == nil || GetDispute(r1).Status != DisputeStatusOpen {
+		t.Fatalf("expected pre-pause report to remain disputable while paused")
+	}
+
+	// Owner resumes bounty after migration finishes
+	testing.SetRealm(testing.NewUserRealm(testOwnerAddr))
+	testing.SetOriginCaller(testOwnerAddr)
+	ResumeBounty(cross(cur), bountyID)
+	if GetBounty(bountyID).Status != BountyStatusActive {
+		t.Fatalf("expected status ACTIVE after resume, got %s", GetBounty(bountyID).Status)
+	}
+
+	// New submissions succeed again once ACTIVE
+	testing.SetRealm(testing.NewUserRealm(testHackerAddr))
+	testing.SetOriginCaller(testHackerAddr)
+	r2 := SubmitHash(cross(cur), bountyID, sha256Hex("post-migration-bug", "s3"))
+	if r2 != 2 {
+		t.Fatalf("expected report ID 2 after resume, got %d", r2)
+	}
+}

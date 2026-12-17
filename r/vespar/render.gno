@@ -35,7 +35,7 @@ func renderHome() string {
 
 	var activeBounties []*Bounty
 	for _, b := range bounties {
-		if b.Status == BountyStatusActive || b.Status == BountyStatusWithdrawPending {
+		if b.Status == BountyStatusActive || b.Status == BountyStatusPaused || b.Status == BountyStatusWithdrawPending {
 			activeBounties = append(activeBounties, b)
 		}
 	}
@@ -93,7 +93,7 @@ func renderBountyDetail(id uint64) string {
 		BountyID:        b.ID,
 		LockedUGNOT:     b.LockedAmount,
 		PaidOnTime:      ownerPaidOnTime[b.Owner],
-		Active:          b.Status == BountyStatusActive || b.Status == BountyStatusWithdrawPending,
+		Active:          b.Status == BountyStatusActive || b.Status == BountyStatusPaused || b.Status == BountyStatusWithdrawPending,
 		EscrowRealmPath: realmWebPath,
 	}))
 	sb.WriteString("\n")
@@ -190,6 +190,8 @@ func formatWithdrawStatus(b *Bounty) string {
 		return "Closed (escrow emptied)"
 	case BountyStatusActive:
 		return "No withdrawal requested (7-day anti-rug timelock protects hackers)"
+	case BountyStatusPaused:
+		return "Program paused for maintenance (new submissions disabled; 7-day timelock still protects existing reports)"
 	case BountyStatusWithdrawPending:
 		unlockAt := b.WithdrawRequestedAt + WithdrawTimelock
 		remaining := unlockAt - time.Now().Unix()

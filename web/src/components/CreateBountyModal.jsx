@@ -139,12 +139,16 @@ export function CreateBountyModal({
     e.preventDefault()
     setError('')
 
-    if (!title.trim() || !rules.trim()) {
-      setError('Please enter a protocol title and scope rules.')
+    if (!title.trim()) {
+      setError('Enter your protocol or bounty name in Section 1.')
+      return
+    }
+    if (!rules.trim()) {
+      setError('Add short bounty rules in Section 3 (or click "Use Sample Rules").')
       return
     }
     if (!githubUrl.trim() && !realmTarget.trim()) {
-      setError('Please provide at least a GitHub repo URL or Gno.land realm path so hunters know what to audit.')
+      setError('Add a GitHub repo link or smart contract path in Section 3 so hunters know what to audit.')
       return
     }
     if (parsedUsd < MIN_BOUNTY_USD) {
@@ -521,10 +525,23 @@ export function CreateBountyModal({
             </div>
           </div>
 
-          {/* SECTION 3: Targets In Scope & Rules */}
+          {/* SECTION 3: Code Links & Bounty Rules */}
           <div className="rounded-2xl bg-white/[0.025] border border-white/10 p-4 space-y-3">
-            <div className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">
-              3. Targets In Scope & Rules
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">
+                3. Code Links &amp; Bounty Rules
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  setRules(
+                    'In-scope: smart contract escrow, swap/vault logic, and access controls. Out-of-scope: UI typos, third-party RPC downtime, or already known issues.'
+                  )
+                }
+                className="px-2.5 py-0.5 rounded-full bg-white/[0.06] hover:bg-white/15 text-[10px] font-semibold text-[#E8FF2A] transition cursor-pointer"
+              >
+                Use Sample Rules
+              </button>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -534,7 +551,7 @@ export function CreateBountyModal({
                   type="text"
                   value={githubUrl}
                   onChange={(e) => setGithubUrl(e.target.value)}
-                  placeholder="GitHub Repo URL *"
+                  placeholder="Code Repo Link (GitHub) *"
                   className="w-full h-10 pl-9 pr-3 rounded-xl bg-black/50 border border-white/15 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#E8FF2A]"
                 />
               </div>
@@ -545,7 +562,7 @@ export function CreateBountyModal({
                   type="text"
                   value={websiteUrl}
                   onChange={(e) => setWebsiteUrl(e.target.value)}
-                  placeholder="Protocol Website (https://...)"
+                  placeholder="Website Link (optional)"
                   className="w-full h-10 pl-9 pr-3 rounded-xl bg-black/50 border border-white/15 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#E8FF2A]"
                 />
               </div>
@@ -557,7 +574,7 @@ export function CreateBountyModal({
                 type="text"
                 value={realmTarget}
                 onChange={(e) => setRealmTarget(e.target.value)}
-                placeholder="Gno.land Realm Path (e.g. gno.land/r/yourprotocol/vault)"
+                placeholder="Smart Contract / Realm Path (optional, e.g. gno.land/r/yourapp/vault)"
                 className="w-full h-10 pl-9 pr-3 rounded-xl bg-black/50 border border-white/15 text-xs font-mono text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#E8FF2A]"
               />
             </div>
@@ -566,7 +583,7 @@ export function CreateBountyModal({
               rows={3}
               value={rules}
               onChange={(e) => setRules(e.target.value)}
-              placeholder="List in-scope contracts/files, core invariants, and out-of-scope items... *"
+              placeholder="What bugs qualify and what is out of scope? (e.g. In-scope: smart contracts. Out-of-scope: UI typos or off-chain downtime.) *"
               className="w-full p-3.5 rounded-xl bg-black/50 border border-white/15 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#E8FF2A] resize-none"
             />
           </div>

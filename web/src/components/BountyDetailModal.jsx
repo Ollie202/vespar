@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  Download,
   ExternalLink,
   FileCode2,
   FileText,
@@ -19,10 +20,13 @@ import {
   Hash,
   Lock,
   MessageSquare,
+  PauseCircle,
+  PlayCircle,
   Send,
   ShieldAlert,
   ShieldCheck,
   Shuffle,
+  Wallet,
 } from 'lucide-react'
 import {
   DEMO_ACCOUNTS,
@@ -83,6 +87,8 @@ export function BountyDetailModal({
   onApproveAndPay,
   onRevealAndDispute,
   onJudgeVote,
+  onPauseBounty,
+  onResumeBounty,
   onRequestWithdraw,
   onExecuteWithdraw,
   onOpenMediationChat,
@@ -92,11 +98,13 @@ export function BountyDetailModal({
   const [lastReceipt, setLastReceipt] = useState(null)
   const [copiedReceipt, setCopiedReceipt] = useState(false)
 
-  // Structured Private Vulnerability Report state
+  // Structured Private Vulnerability Report state (Immunefi & HackerOne standard)
   const [severity, setSeverity] = useState('Critical')
   const [bugTitle, setBugTitle] = useState('')
   const [affectedTarget, setAffectedTarget] = useState(bounty.realmTarget || '')
+  const [impactText, setImpactText] = useState('')
   const [pocText, setPocText] = useState('')
+  const [fixText, setFixText] = useState('')
   const [pocLink, setPocLink] = useState('')
   const [secretSalt, setSecretSalt] = useState(() => randomSalt())
   const [computedHash, setComputedHash] = useState('')
@@ -129,8 +137,8 @@ export function BountyDetailModal({
   }, [bounty.id, bounty.realmTarget])
 
   const packagedReportText =
-    bugTitle.trim() && pocText.trim()
-      ? `[${severity}] ${bugTitle.trim()} | Target: ${affectedTarget.trim() || bounty.title} | PoC: ${pocText.trim()}${pocLink.trim() ? ` | Ref: ${pocLink.trim()}` : ''}`
+    bugTitle.trim() && impactText.trim() && pocText.trim()
+      ? `[${severity}] ${bugTitle.trim()} | Asset: ${affectedTarget.trim() || bounty.title} | Impact: ${impactText.trim()} | PoC: ${pocText.trim()}${fixText.trim() ? ` | Fix: ${fixText.trim()}` : ''}${pocLink.trim() ? ` | Ref: ${pocLink.trim()}` : ''}`
       : ''
 
   useEffect(() => {
@@ -199,6 +207,20 @@ export function BountyDetailModal({
   }
 
   const tierCards = parseSeverityTiers(bounty.severityTiers)
+  const selectedTierInfo = tierCards.find(
+    (t) => t.level.toLowerCase() === severity.toLowerCase()
+  )
+  const scopeAssetOptions = [
+    bounty.realmTarget && { label: 'Gno Realm', value: bounty.realmTarget },
+    bounty.githubUrl && { label: 'GitHub Repo', value: bounty.githubUrl },
+    bounty.websiteUrl && { label: 'Website', value: bounty.websiteUrl },
+  ].filter(Boolean)
+  const isBountyOwner =
+    Boolean(connected && walletAddr) &&
+    walletAddr.toLowerCase() === bounty.owner.toLowerCase()
+  const isPaused = bounty.status === 'PAUSED'
+  const isClosed = bounty.status === 'CLOSED'
+  const submissionsBlocked = isPaused || isClosed
   const assetsCount = [bounty.githubUrl, bounty.websiteUrl, bounty.realmTarget].filter(Boolean).length
   const bountyTotalPaidUsd = reports.reduce(
     (sum, r) => sum + (r.paidAmount > 0 ? (r.paidAmountUsd ?? ugnotToUsd(r.paidAmount, priceUsd)) : 0),
@@ -214,7 +236,11 @@ export function BountyDetailModal({
     validPaidCount: connected ? slotStatus.validPaid : 0,
   })
   const canCommitReport =
-    Boolean(computedHash) && agreedEmbargo && slotStatus.slotsLeft > 0 && !trustScore.isBlocked
+    !submissionsBlocked &&
+    Boolean(computedHash) &&
+    agreedEmbargo &&
+    slotStatus.slotsLeft > 0 &&
+    !trustScore.isBlocked
 
   const runAction = async (fn, successMsg) => {
     setFeedback(null)
@@ -226,12 +252,35 @@ export function BountyDetailModal({
     }
   }
 
+  const buildReceiptText = () => {
+    if (!lastReceipt) return ''
+    return [
+      '=== VESPAR CRYPTOGRAPHIC PROOF RECEIPT ===',
+      `Bounty: ${bounty.title} (#${bounty.id})`,
+      `Commit Hash (SHA-256): ${lastReceipt.hash}`,
+      `Secret Salt: ${lastReceipt.salt}`,
+      '',
+      'Exact Original Report Text (DO NOT ALTER — needed if you ever call RevealAndDispute):',
+      lastReceipt.text,
+    ].join('\n')
+  }
+
   const handleCopyReceipt = () => {
     if (!lastReceipt) return
-    const payload = `Vespar Proof Receipt\nBounty: ${bounty.title}\nCommit Hash: ${lastReceipt.hash}\nExact Report Text: ${lastReceipt.text}\nSecret Salt: ${lastReceipt.salt}`
-    navigator.clipboard?.writeText(payload)
+    navigator.clipboard?.writeText(buildReceiptText())
     setCopiedReceipt(true)
     setTimeout(() => setCopiedReceipt(false), 2000)
+  }
+
+  const handleDownloadReceipt = () => {
+    if (!lastReceipt) return
+    const blob = new Blob([buildReceiptText()], { type: 'text/plain;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `vespar-proof-bounty-${bounty.id}-${lastReceipt.hash.slice(0, 8)}.txt`
+    a.click()
+    URL.revokeObjectURL(url)
   }
 
   const jumpToSubmit = () => {
@@ -260,12 +309,18 @@ export function BountyDetailModal({
               className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${
                 bounty.status === 'ACTIVE'
                   ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                  : bounty.status === 'WITHDRAW_PENDING'
-                    ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
-                    : 'bg-zinc-500/20 text-zinc-400 border border-zinc-500/30'
+                  : bounty.status === 'PAUSED'
+                    ? 'bg-amber-500/15 text-amber-300 border border-amber-400/30'
+                    : bounty.status === 'WITHDRAW_PENDING'
+                      ? 'bg-orange-500/15 text-orange-300 border border-orange-500/30'
+                      : 'bg-zinc-500/20 text-zinc-400 border border-zinc-500/30'
               }`}
             >
-              {bounty.status}
+              {bounty.status === 'CLOSED'
+                ? 'ENDED'
+                : bounty.status === 'WITHDRAW_PENDING'
+                  ? 'ENDING · 7D TIMER'
+                  : bounty.status}
             </span>
             {hasOpenDispute && (
               <span className="px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-red-500/15 text-red-300 border border-red-500/30">
@@ -340,9 +395,26 @@ export function BountyDetailModal({
               <button
                 type="button"
                 onClick={jumpToSubmit}
-                className="px-6 py-3 rounded-full bg-[#E8FF2A] text-black text-xs font-extrabold hover:bg-[#d7ee1a] transition inline-flex items-center gap-2 shadow-lg cursor-pointer"
+                disabled={submissionsBlocked}
+                className={`px-6 py-3 rounded-full text-xs font-extrabold transition inline-flex items-center gap-2 shadow-lg ${
+                  submissionsBlocked
+                    ? 'bg-white/10 text-zinc-400 cursor-not-allowed'
+                    : 'bg-[#E8FF2A] text-black hover:bg-[#d7ee1a] cursor-pointer'
+                }`}
               >
-                <Bug className="w-4 h-4" /> Submit a Bug
+                {isPaused ? (
+                  <>
+                    <PauseCircle className="w-4 h-4 text-amber-300" /> Submissions Paused
+                  </>
+                ) : isClosed ? (
+                  <>
+                    <Lock className="w-4 h-4" /> Program Ended
+                  </>
+                ) : (
+                  <>
+                    <Bug className="w-4 h-4" /> Submit a Bug
+                  </>
+                )}
               </button>
             </div>
           </div>
@@ -443,21 +515,59 @@ export function BountyDetailModal({
                 >
                   <span>{feedback.text}</span>
                   {feedback.type === 'success' && lastReceipt && activeTab === 'submit' && (
-                    <button
-                      type="button"
-                      onClick={handleCopyReceipt}
-                      className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white text-black text-[11px] font-bold hover:bg-[#E8FF2A] transition cursor-pointer"
-                    >
-                      {copiedReceipt ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                      {copiedReceipt ? 'Copied Receipt' : 'Copy Proof Receipt'}
-                    </button>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={handleCopyReceipt}
+                        className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white text-black text-[11px] font-bold hover:bg-[#E8FF2A] transition cursor-pointer"
+                      >
+                        {copiedReceipt ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                        {copiedReceipt ? 'Copied' : 'Copy Receipt'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleDownloadReceipt}
+                        className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white/15 text-white text-[11px] font-bold hover:bg-white/25 transition cursor-pointer"
+                      >
+                        <Download className="w-3 h-3" /> Download .txt
+                      </button>
+                    </div>
                   )}
                 </div>
               )}
 
-              {/* Tab 1: Submit Bug Report */}
+              {/* Tab 1: Submit Bug Report (Immunefi & HackerOne Standard) */}
               {activeTab === 'submit' && (
                 <div className="space-y-4">
+                  {/* Paused / Ended Status Banner */}
+                  {submissionsBlocked && (
+                    <div
+                      className={`rounded-2xl border p-4 flex items-start gap-3 ${
+                        isPaused
+                          ? 'bg-amber-500/10 border-amber-400/30 text-amber-200'
+                          : 'bg-zinc-500/15 border-white/15 text-zinc-300'
+                      }`}
+                    >
+                      {isPaused ? (
+                        <PauseCircle className="w-5 h-5 text-amber-300 shrink-0 mt-0.5" />
+                      ) : (
+                        <Lock className="w-5 h-5 text-zinc-400 shrink-0 mt-0.5" />
+                      )}
+                      <div className="space-y-1 text-xs">
+                        <div className="font-extrabold">
+                          {isPaused
+                            ? 'Bounty Temporarily Paused by Protocol'
+                            : 'This Bounty Program Has Ended'}
+                        </div>
+                        <p className="text-[11px] opacity-85 leading-relaxed">
+                          {isPaused
+                            ? `${ownerCompanyName} paused new submissions while updating their codebase. Existing reports submitted before the pause remain 100% eligible for payouts and 3-way mediation.`
+                            : 'New bug reports are closed for this program. Previously settled disclosures remain recorded on-chain.'}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
                   {/* Quality & Anti-Spam Strip */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div className="rounded-2xl bg-black/50 border border-white/10 p-4 flex flex-col justify-between gap-2.5">
@@ -570,12 +680,12 @@ export function BountyDetailModal({
                     <strong className="text-white">Never open a public GitHub PR</strong> — that leaks the exploit. Fill out your report below; Vespar hashes it locally with <strong className="text-white">SHA-256</strong> and anchors only the proof on-chain.
                   </p>
 
-                  {/* Proposed Severity + Impact-Based Classification Guide (Immunefi Standard) */}
+                  {/* Proposed Severity + Selected Payout Cap + Impact-Based Guide */}
                   <div className="space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 mr-1">
-                          Proposed Severity:
+                          Severity:
                         </span>
                         {SEVERITIES.map((s) => (
                           <button
@@ -591,6 +701,11 @@ export function BountyDetailModal({
                             {s.id}
                           </button>
                         ))}
+                        {selectedTierInfo && (
+                          <span className="text-[11px] font-bold text-[#E8FF2A] ml-1">
+                            Up to {selectedTierInfo.amount}
+                          </span>
+                        )}
                       </div>
                       <button
                         type="button"
@@ -623,49 +738,118 @@ export function BountyDetailModal({
                     )}
                   </div>
 
+                  {/* 1-Click In-Scope Asset Picker (Immunefi Standard) */}
+                  {scopeAssetOptions.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 mr-1">
+                        Asset in Scope:
+                      </span>
+                      {scopeAssetOptions.map((opt) => (
+                        <button
+                          key={opt.label}
+                          type="button"
+                          onClick={() => setAffectedTarget(opt.value)}
+                          className={`px-2.5 py-1 rounded-full text-[10px] font-semibold border transition cursor-pointer ${
+                            affectedTarget === opt.value
+                              ? 'bg-white text-black border-white'
+                              : 'bg-white/[0.04] text-zinc-300 border-white/10 hover:bg-white/10'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
                   {/* Title + Affected Target */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="relative">
                       <Bug className="w-3.5 h-3.5 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
                         type="text"
+                        disabled={submissionsBlocked}
                         value={bugTitle}
                         onChange={(e) => setBugTitle(e.target.value)}
-                        placeholder="Vulnerability title *"
-                        className="w-full h-11 pl-9 pr-3 rounded-xl bg-black/50 border border-white/15 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#E8FF2A]"
+                        placeholder="Vulnerability title (e.g. Pool drain via rounding bug) *"
+                        className="w-full h-11 pl-9 pr-3 rounded-xl bg-black/50 border border-white/15 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#E8FF2A] disabled:opacity-40"
                       />
                     </div>
                     <div className="relative">
                       <FileCode2 className="w-3.5 h-3.5 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
                         type="text"
+                        disabled={submissionsBlocked}
                         value={affectedTarget}
                         onChange={(e) => setAffectedTarget(e.target.value)}
-                        placeholder="Affected contract / file (e.g. swap.gno -> SwapExactIn)"
-                        className="w-full h-11 pl-9 pr-3 rounded-xl bg-black/50 border border-white/15 text-xs font-mono text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#E8FF2A]"
+                        placeholder="Affected file / function (e.g. swap.gno -> SwapExactIn)"
+                        className="w-full h-11 pl-9 pr-3 rounded-xl bg-black/50 border border-white/15 text-xs font-mono text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#E8FF2A] disabled:opacity-40"
                       />
                     </div>
                   </div>
 
+                  {/* Impact Summary (Immunefi & HackerOne Standard) */}
+                  <textarea
+                    rows={2}
+                    disabled={submissionsBlocked}
+                    value={impactText}
+                    onChange={(e) => setImpactText(e.target.value)}
+                    placeholder="Security & Financial Impact (e.g. Attacker can drain locked liquidity without collateral) *"
+                    className="w-full p-3.5 rounded-xl bg-black/50 border border-white/15 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#E8FF2A] disabled:opacity-40"
+                  />
+
                   {/* PoC / Reproduction Steps */}
                   <textarea
                     rows={4}
+                    disabled={submissionsBlocked}
                     value={pocText}
                     onChange={(e) => setPocText(e.target.value)}
-                    placeholder="Proof of Concept & reproduction steps (hashed privately in your browser — never sent in plaintext) *"
-                    className="w-full p-3.5 rounded-xl bg-black/50 border border-white/15 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#E8FF2A]"
+                    placeholder="Proof of Concept & step-by-step reproduction (hashed locally in your browser — never leaked publicly) *"
+                    className="w-full p-3.5 rounded-xl bg-black/50 border border-white/15 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#E8FF2A] disabled:opacity-40"
                   />
 
-                  {/* Optional Private PoC Gist / Commit Ref */}
-                  <div className="relative">
-                    <GitCommitHorizontal className="w-3.5 h-3.5 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  {/* Optional Recommended Fix + Private PoC Link */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <input
                       type="text"
-                      value={pocLink}
-                      onChange={(e) => setPocLink(e.target.value)}
-                      placeholder="Optional: Private PoC gist link, commit hash, or patch notes"
-                      className="w-full h-11 pl-9 pr-3 rounded-xl bg-black/50 border border-white/15 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#E8FF2A]"
+                      disabled={submissionsBlocked}
+                      value={fixText}
+                      onChange={(e) => setFixText(e.target.value)}
+                      placeholder="Optional: Recommended fix / patch hint"
+                      className="w-full h-11 px-3.5 rounded-xl bg-black/50 border border-white/15 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#E8FF2A] disabled:opacity-40"
                     />
+                    <div className="relative">
+                      <GitCommitHorizontal className="w-3.5 h-3.5 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        disabled={submissionsBlocked}
+                        value={pocLink}
+                        onChange={(e) => setPocLink(e.target.value)}
+                        placeholder="Optional: Private PoC gist or commit SHA"
+                        className="w-full h-11 pl-9 pr-3 rounded-xl bg-black/50 border border-white/15 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#E8FF2A] disabled:opacity-40"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Payout Wallet Confirmation (Immunefi Step 4 Standard) */}
+                  <div className="rounded-xl bg-white/[0.025] border border-white/10 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <span className="inline-flex items-center gap-1.5 text-zinc-400">
+                      <Wallet className="w-3.5 h-3.5 text-[#E8FF2A]" />
+                      Payout Destination:
+                      {connected && walletAddr ? (
+                        <strong className="font-mono text-white">{walletAddr}</strong>
+                      ) : (
+                        <span className="text-amber-300">Not connected</span>
+                      )}
+                    </span>
+                    {!connected && (
+                      <button
+                        type="button"
+                        onClick={onConnectPrompt}
+                        className="px-3 py-1 rounded-full bg-white text-black text-[10px] font-bold hover:bg-[#E8FF2A] transition cursor-pointer"
+                      >
+                        Connect Adena
+                      </button>
+                    )}
                   </div>
 
                   {/* Coordinated Disclosure & Safe Harbor Embargo Checkbox */}
@@ -713,19 +897,25 @@ export function BountyDetailModal({
                           setRevealText(snapshotText)
                           setRevealSalt(snapshotSalt)
                           setBugTitle('')
+                          setImpactText('')
                           setPocText('')
+                          setFixText('')
                           setPocLink('')
                           setSecretSalt(randomSalt())
-                        }, 'SHA-256 bug proof anchored on-chain! Copy your receipt so you can reveal if needed.')
+                        }, 'SHA-256 bug proof anchored on-chain! Copy or download your Proof Receipt now so you can reveal if needed.')
                       }
                       className="h-11 px-5 rounded-full bg-[#E8FF2A] text-black text-xs font-extrabold hover:bg-[#d8ef1b] disabled:opacity-40 transition inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Lock className="w-3.5 h-3.5" />
-                      {slotStatus.slotsLeft === 0
-                        ? 'Slot Limit Reached (0 Left)'
-                        : trustScore.isBlocked
-                          ? `Trust Score ${trustScore.score}/${trustScore.minRequired} Needed`
-                          : 'Commit SHA-256 Proof'}
+                      {isPaused
+                        ? 'Program Paused'
+                        : isClosed
+                          ? 'Program Ended'
+                          : slotStatus.slotsLeft === 0
+                            ? 'Slot Limit Reached (0 Left)'
+                            : trustScore.isBlocked
+                              ? `Trust Score ${trustScore.score}/${trustScore.minRequired} Needed`
+                              : 'Commit SHA-256 Proof'}
                     </button>
                   </div>
 
@@ -1112,48 +1302,95 @@ export function BountyDetailModal({
               )}
             </div>
 
-            {/* 7-Day Anti-Rug Timelock */}
+            {/* Program Status, Pause/Resume Controls & 7-Day Anti-Rug Timelock */}
             <div className="rounded-3xl bg-[#0D0D10] border border-white/12 p-5 space-y-3">
               <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-                7-Day Anti-Rug Timelock
+                Program Lifecycle &amp; 7-Day Timelock
               </div>
               <div className="text-xs text-zinc-200 flex items-center gap-2">
-                <Clock className="w-4 h-4 text-amber-300 shrink-0" />
+                {isPaused ? (
+                  <PauseCircle className="w-4 h-4 text-amber-300 shrink-0" />
+                ) : (
+                  <Clock className="w-4 h-4 text-amber-300 shrink-0" />
+                )}
                 <span>
                   {bounty.status === 'CLOSED'
-                    ? 'Escrow Closed'
-                    : bounty.status === 'ACTIVE'
-                      ? 'Protected (No withdrawal pending)'
-                      : hasOpenDispute
-                        ? 'Frozen by active dispute'
-                        : withdrawRemaining > 0
-                          ? `${Math.floor(withdrawRemaining / 86400)}d ${Math.floor((withdrawRemaining % 86400) / 3600)}h left`
-                          : '7d elapsed — ready to withdraw'}
+                    ? 'Program Ended (Escrow Closed)'
+                    : bounty.status === 'PAUSED'
+                      ? 'Paused for updates (existing reports still protected)'
+                      : bounty.status === 'ACTIVE'
+                        ? 'Active · Protected by 7-day anti-rug timelock'
+                        : hasOpenDispute
+                          ? 'Wind-down frozen by active dispute'
+                          : withdrawRemaining > 0
+                            ? `Ending in ${Math.floor(withdrawRemaining / 86400)}d ${Math.floor((withdrawRemaining % 86400) / 3600)}h`
+                            : '7d elapsed — ready to withdraw & end'}
                 </span>
               </div>
               {bounty.status !== 'CLOSED' && (
-                <div className="flex flex-wrap gap-2 pt-1">
-                  {bounty.status === 'ACTIVE' && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        runAction(() => onRequestWithdraw(bounty.id), '7-day withdrawal timelock started.')
-                      }
-                      className="px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-semibold text-white transition cursor-pointer"
-                    >
-                      Request Withdraw
-                    </button>
-                  )}
-                  {bounty.status === 'WITHDRAW_PENDING' && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        runAction(() => onExecuteWithdraw(bounty.id), 'Remaining escrow withdrawn to owner.')
-                      }
-                      className="px-3.5 py-1.5 rounded-full bg-amber-400/20 hover:bg-amber-400/30 text-[11px] font-semibold text-amber-200 transition cursor-pointer"
-                    >
-                      Execute Withdraw
-                    </button>
+                <div className="space-y-2 pt-1">
+                  <div className="flex flex-wrap gap-2">
+                    {bounty.status === 'ACTIVE' && onPauseBounty && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          runAction(
+                            () => onPauseBounty(bounty.id),
+                            'Program paused. New submissions are disabled until you resume.'
+                          )
+                        }
+                        className="px-3.5 py-1.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 text-[11px] font-bold text-amber-200 inline-flex items-center gap-1.5 transition cursor-pointer"
+                      >
+                        <PauseCircle className="w-3.5 h-3.5" /> Pause Program
+                      </button>
+                    )}
+                    {bounty.status === 'PAUSED' && onResumeBounty && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          runAction(
+                            () => onResumeBounty(bounty.id),
+                            'Program resumed! Accepting new bug submissions again.'
+                          )
+                        }
+                        className="px-3.5 py-1.5 rounded-full bg-emerald-400 hover:bg-emerald-300 text-[11px] font-extrabold text-black inline-flex items-center gap-1.5 transition cursor-pointer"
+                      >
+                        <PlayCircle className="w-3.5 h-3.5" /> Resume Program
+                      </button>
+                    )}
+                    {(bounty.status === 'ACTIVE' || bounty.status === 'PAUSED') && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          runAction(
+                            () => onRequestWithdraw(bounty.id),
+                            '7-day wind-down countdown started. Funds unlock after 7 days if no disputes are open.'
+                          )
+                        }
+                        className="px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-semibold text-white transition cursor-pointer"
+                      >
+                        End &amp; Withdraw (7d)
+                      </button>
+                    )}
+                    {bounty.status === 'WITHDRAW_PENDING' && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          runAction(
+                            () => onExecuteWithdraw(bounty.id),
+                            'Remaining escrow withdrawn and program marked Ended.'
+                          )
+                        }
+                        className="px-3.5 py-1.5 rounded-full bg-amber-400/20 hover:bg-amber-400/30 text-[11px] font-semibold text-amber-200 transition cursor-pointer"
+                      >
+                        Execute Withdraw &amp; End
+                      </button>
+                    )}
+                  </div>
+                  {!isBountyOwner && (
+                    <p className="text-[10px] text-zinc-500">
+                      Only {ownerCompanyName}&apos;s connected wallet can pause, resume, or wind down this program.
+                    </p>
                   )}
                 </div>
               )}

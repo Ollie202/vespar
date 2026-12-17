@@ -458,8 +458,22 @@ export function ProfilePage({
                       <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
                         Bounty #{b.id} · {b.category}
                       </span>
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300">
-                        {b.status}
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                          b.status === 'ACTIVE'
+                            ? 'bg-emerald-500/15 text-emerald-300'
+                            : b.status === 'PAUSED'
+                              ? 'bg-amber-500/15 text-amber-300'
+                              : b.status === 'WITHDRAW_PENDING'
+                                ? 'bg-orange-500/15 text-orange-300'
+                                : 'bg-zinc-600/25 text-zinc-400'
+                        }`}
+                      >
+                        {b.status === 'CLOSED'
+                          ? 'ENDED'
+                          : b.status === 'WITHDRAW_PENDING'
+                            ? 'ENDING'
+                            : b.status}
                       </span>
                     </div>
                     <h3 className="text-base font-bold text-white mt-1.5">{b.title}</h3>

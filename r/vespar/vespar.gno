@@ -144,6 +144,9 @@ func SubmitHash(cur realm, bountyID uint64, commitHash string) uint64 {
 	if bounty.Status == BountyStatusClosed {
 		panic("bounty is closed")
 	}
+	if bounty.Status == BountyStatusPaused {
+		panic("bounty is currently paused")
+	}
 
 	normalizedHash := strings.ToLower(strings.TrimSpace(commitHash))
 	if !isValidSHA256Hex(normalizedHash) {
@@ -247,6 +250,52 @@ func ApproveAndPay(cur realm, reportID uint64, amount int64) {
 		"owner", bounty.Owner.String(),
 		"hacker", report.Hacker.String(),
 		"amount_ugnot", strconv.FormatInt(amount, 10),
+	)
+}
+
+// PauseBounty lets the bounty owner temporarily pause NEW submissions (e.g. during a major codebase
+// migration). Existing committed reports can still be paid or disputed, and the 7-day withdrawal
+// timelock remains strictly enforced.
+func PauseBounty(cur realm, bountyID uint64) {
+	bounty, exists := bountyByID[bountyID]
+	if !exists {
+		panic("bounty not found")
+	}
+	if cur.Previous().Address() != bounty.Owner {
+		panic("only the bounty owner can pause this bounty")
+	}
+	if bounty.Status != BountyStatusActive {
+		panic("only an ACTIVE bounty can be paused")
+	}
+
+	bounty.Status = BountyStatusPaused
+
+	chain.Emit(
+		"BountyPaused",
+		"bounty_id", strconv.FormatUint(bounty.ID, 10),
+		"owner", bounty.Owner.String(),
+	)
+}
+
+// ResumeBounty reopens a PAUSED bounty back to ACTIVE so hunters can submit new bug reports again.
+func ResumeBounty(cur realm, bountyID uint64) {
+	bounty, exists := bountyByID[bountyID]
+	if !exists {
+		panic("bounty not found")
+	}
+	if cur.Previous().Address() != bounty.Owner {
+		panic("only the bounty owner can resume this bounty")
+	}
+	if bounty.Status != BountyStatusPaused {
+		panic("only a PAUSED bounty can be resumed")
+	}
+
+	bounty.Status = BountyStatusActive
+
+	chain.Emit(
+		"BountyResumed",
+		"bounty_id", strconv.FormatUint(bounty.ID, 10),
+		"owner", bounty.Owner.String(),
 	)
 }
 
@@ -576,7 +625,7 @@ func GetAdmin() address {
 func TotalLockedUGNOT() int64 {
 	var total int64
 	for _, b := range bounties {
-		if b.Status == BountyStatusActive || b.Status == BountyStatusWithdrawPending {
+		if b.Status == BountyStatusActive || b.Status == BountyStatusPaused || b.Status == BountyStatusWithdrawPending {
 			total += b.LockedAmount
 		}
 	}

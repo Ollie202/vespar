@@ -42,4 +42,7 @@ export const FEATURE_FLAGS = {
   ENFORCE_TRUST_SCORE_GATE: import.meta.env.VITE_ENFORCE_TRUST_SCORE === 'true' ? true : false,
   MIN_TRUST_SCORE: 25,
   MAINNET_CLEAN_MODE: import.meta.env.VITE_MAINNET_CLEAN === 'true' ? true : false,
+  ONCHAIN_PAUSE_ENABLED:
+    import.meta.env.VITE_ONCHAIN_PAUSE === 'true' ||
+    import.meta.env.VITE_MAINNET_CLEAN === 'true',
 }
