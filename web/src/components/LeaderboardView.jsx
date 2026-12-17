@@ -7,6 +7,7 @@ import {
   Github,
   Globe,
   Trophy,
+  Wallet,
 } from 'lucide-react'
 import {
   formatGNOT,
@@ -29,10 +30,16 @@ function XIcon({ className = 'w-3 h-3' }) {
 export function LeaderboardView({
   state,
   gnotPrice,
+  connected = false,
+  walletAddr = '',
+  profileVersion = 0,
+  onConnectAdena,
+  onConnectSandbox,
   onBack,
   onSelectBounty,
   onSelectProfile,
 }) {
+  void profileVersion
   const priceUsd = gnotPrice?.priceUsd || 1.0
   const [tab, setTab] = useState('hunters')
   const [sortBy, setSortBy] = useState('earned') // 'earned' | 'issues'
@@ -85,6 +92,13 @@ export function LeaderboardView({
 
   const totalEarnedAll = hunterRows.reduce((sum, r) => sum + r.earned, 0)
   const totalEarnedUsdAll = hunterRows.reduce((sum, r) => sum + r.earnedUsd, 0)
+
+  const myHunterIdx = connected ? hunterRows.findIndex((r) => r.addr === walletAddr) : -1
+  const myProtocolIdx = connected ? protocolRows.findIndex((r) => r.addr === walletAddr) : -1
+  const myProfile = connected ? loadProfileMeta(walletAddr) : null
+  const mySlotInfo = connected ? computeSubmissionSlots(walletAddr, state.reports) : null
+  const myHunterRow = myHunterIdx >= 0 ? hunterRows[myHunterIdx] : null
+  const myProtocolRow = myProtocolIdx >= 0 ? protocolRows[myProtocolIdx] : null
 
   return (
     <section className="flex-1 bg-dot-dark text-white py-10 md:py-14 px-4 sm:px-6">
@@ -160,7 +174,7 @@ export function LeaderboardView({
         </div>
 
         {/* Summary Strip */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
           <div className="rounded-2xl bg-[#0D0D10] border border-white/10 p-4">
             <div className="text-[11px] uppercase tracking-wider text-zinc-500 font-semibold">
               Total Paid to Researchers
@@ -184,6 +198,107 @@ export function LeaderboardView({
           </div>
         </div>
 
+        {/* Connect Prompt OR Connected User's Live Position Card */}
+        {!connected ? (
+          <div className="mb-6 rounded-3xl bg-[#0D0D10] border border-[#E8FF2A]/25 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start sm:items-center gap-3.5">
+              <div className="w-11 h-11 rounded-2xl bg-[#E8FF2A] text-black flex items-center justify-center shrink-0">
+                <Wallet className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="text-sm font-extrabold text-white">
+                  Connect your wallet to see your live rank
+                </h2>
+                <p className="text-xs text-zinc-400 mt-0.5">
+                  Track your position on the Vespar Leaderboard, verified findings, and public hiring profile.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={onConnectAdena}
+                className="px-4 py-2 rounded-full bg-white text-black text-xs font-bold hover:bg-zinc-200 transition cursor-pointer"
+              >
+                Connect Adena
+              </button>
+              <button
+                type="button"
+                onClick={onConnectSandbox}
+                className="px-4 py-2 rounded-full bg-[#E8FF2A] text-black text-xs font-extrabold hover:bg-[#d7ee1a] transition cursor-pointer"
+              >
+                Sandbox Wallet
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="mb-6 rounded-3xl bg-[#0D0D10] border border-[#E8FF2A]/35 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-4 min-w-0">
+              <div className="w-11 h-11 rounded-full bg-[#E8FF2A] text-black font-extrabold text-sm flex items-center justify-center shrink-0">
+                {tab === 'hunters'
+                  ? myHunterIdx >= 0
+                    ? `#${myHunterIdx + 1}`
+                    : '—'
+                  : myProtocolIdx >= 0
+                    ? `#${myProtocolIdx + 1}`
+                    : '—'}
+              </div>
+              <ProfileAvatar profile={myProfile} address={walletAddr} size="md" />
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#E8FF2A]">
+                    Your Position
+                  </span>
+                  {mySlotInfo && tab === 'hunters' && (
+                    <span className="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-white/10 text-zinc-300">
+                      {mySlotInfo.rank}
+                    </span>
+                  )}
+                </div>
+                <div className="text-base font-extrabold text-white truncate">
+                  {myProfile?.displayName || shortenAddr(walletAddr)}
+                </div>
+                <div className="text-xs text-zinc-400">
+                  {tab === 'hunters'
+                    ? myHunterRow
+                      ? `Ranked #${myHunterIdx + 1} of ${hunterRows.length} · ${myHunterRow.paidReports} valid finding${myHunterRow.paidReports === 1 ? '' : 's'} paid`
+                      : 'Unranked yet — submit your first valid bug report to enter the leaderboard.'
+                    : myProtocolRow
+                      ? `Ranked #${myProtocolIdx + 1} of ${protocolRows.length} · ${myProtocolRow.paidOnTime} paid on time`
+                      : 'Not listed as a protocol owner yet.'}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between sm:justify-end gap-4 shrink-0">
+              <div className="sm:text-right">
+                <div className="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold">
+                  {tab === 'hunters' ? 'Your Earnings' : 'Active Escrow'}
+                </div>
+                <div className="text-lg font-extrabold text-[#E8FF2A]">
+                  {tab === 'hunters'
+                    ? formatUSD(myHunterRow?.earnedUsd || 0)
+                    : formatUSD(ugnotToUsd(myProtocolRow?.locked || 0, priceUsd))}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  tab === 'hunters'
+                    ? onSelectProfile?.(walletAddr)
+                    : myProtocolRow?.firstBountyId
+                      ? onSelectBounty?.(myProtocolRow.firstBountyId)
+                      : onBack?.()
+                }
+                className="px-4 py-2 rounded-full bg-white text-black hover:bg-[#E8FF2A] text-xs font-bold transition inline-flex items-center gap-1 cursor-pointer"
+              >
+                {tab === 'hunters' ? 'Public Profile' : 'View Program'}
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Table */}
         {tab === 'hunters' ? (
           <div className="rounded-3xl bg-[#0B0B0E] border border-white/12 overflow-hidden">
@@ -199,11 +314,15 @@ export function LeaderboardView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/10">
-                  {hunterRows.map((row, idx) => (
+                  {hunterRows.map((row, idx) => {
+                    const isMe = connected && row.addr === walletAddr
+                    return (
                     <tr
                       key={row.addr}
                       onClick={() => onSelectProfile?.(row.addr)}
-                      className="group hover:bg-white/[0.03] transition cursor-pointer"
+                      className={`group transition cursor-pointer ${
+                        isMe ? 'bg-[#E8FF2A]/[0.07] hover:bg-[#E8FF2A]/[0.11]' : 'hover:bg-white/[0.03]'
+                      }`}
                     >
                       <td className="py-4 px-5">
                         <span
@@ -226,6 +345,11 @@ export function LeaderboardView({
                           <div>
                             <div className="font-bold text-white text-sm flex items-center gap-1.5 group-hover:text-[#E8FF2A] transition">
                               <span>{row.name}</span>
+                              {isMe && (
+                                <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider bg-[#E8FF2A] text-black">
+                                  You
+                                </span>
+                              )}
                               <span className="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-white/10 text-zinc-300">
                                 {row.rank}
                               </span>
@@ -284,7 +408,8 @@ export function LeaderboardView({
                         <div className="text-[10px] font-mono text-zinc-500">({formatGNOT(row.earned)})</div>
                       </td>
                     </tr>
-                  ))}
+                    )
+                  })}
                 </tbody>
               </table>
             </div>

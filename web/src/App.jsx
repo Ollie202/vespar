@@ -1453,6 +1453,11 @@ export default function App() {
         <LeaderboardView
           state={state}
           gnotPrice={gnotPrice}
+          connected={connected}
+          walletAddr={walletAddr}
+          profileVersion={profileVersion}
+          onConnectAdena={handleConnectAdena}
+          onConnectSandbox={() => handleConnectSandbox(DEMO_ACCOUNTS.hacker)}
           onBack={() => navigate('home')}
           onSelectBounty={openBountyPage}
           onSelectProfile={openPublicProfile}
