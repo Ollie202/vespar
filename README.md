@@ -26,6 +26,8 @@
 | Resource | Link / Path |
 | --- | --- |
 | **Live Web App** | https://vespar.site |
+| **Demo Video (YouTube)** | https://youtu.be/oiQ2bl_gUhI |
+| **X (Twitter)** | https://x.com/vesparapp |
 | **Mainnet Escrow Realm (`gnoweb` Home)** | https://gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vespar |
 | **Mainnet Active 3-Judge Council (`:judges`)** | https://gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vespar:judges |
 | **Mainnet Direct Zero-Frontend Console (`$help`)** | https://gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vespar$help |

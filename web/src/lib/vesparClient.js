@@ -9,7 +9,7 @@ export const PACKAGE_PATH = NETWORK_CONFIG.packagePath
 export const GNOWEB_URL = NETWORK_CONFIG.gnowebRealmUrl
 export const VESPAR_MEDIATOR_ADDRESS = MEDIATOR_ADDRESS
 export const VESPAR_TREASURY_ADDRESS = TREASURY_ADDRESS
-export const VESPAR_X_URL = 'https://x.com/vespar_escrow'
+export const VESPAR_X_URL = 'https://x.com/vesparapp'
 export const VESPAR_GITHUB_URL = 'https://github.com/Ollie202/vespar'
 export const UGNOT_PER_GNOT = 1_000_000
 export const WITHDRAW_TIMELOCK_SEC = 7 * 24 * 60 * 60
@@ -275,7 +275,7 @@ export function loadProfileMeta(address) {
       handle: '@vespar_mediator',
       role: 'judge',
       bio: 'Official 3rd tie-breaking mediator on the Vespar 2-of-3 Security Council & Human Support Desk.',
-      xHandle: '@vespar_escrow',
+      xHandle: '@vesparapp',
       xConnected: true,
       github: 'Ollie202',
       githubConnected: true,
