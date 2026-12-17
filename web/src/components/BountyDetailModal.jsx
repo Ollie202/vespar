@@ -90,7 +90,9 @@ export function BountyDetailModal({
   onPauseBounty,
   onResumeBounty,
   onRequestWithdraw,
+  onCancelWithdraw,
   onExecuteWithdraw,
+  onTopUpBounty,
   onOpenMediationChat,
 }) {
   const [activeTab, setActiveTab] = useState('submit')
@@ -111,10 +113,11 @@ export function BountyDetailModal({
   const [showSeverityGuide, setShowSeverityGuide] = useState(false)
   const [agreedEmbargo, setAgreedEmbargo] = useState(true)
 
-  // Approve & Pay state
-  const payableReports = reports.filter((r) => r.status === 'COMMITTED' || r.status === 'DISPUTED')
+  // Approve & Pay state (strictly pending COMMITTED reports — disputed cases settle via Council Review)
+  const payableReports = reports.filter((r) => r.status === 'COMMITTED')
   const [payReportId, setPayReportId] = useState(payableReports[0]?.id || '')
-  const [payGnot, setPayGnot] = useState('10')
+  const [payGnot, setPayGnot] = useState('100')
+  const [topUpGnot, setTopUpGnot] = useState('')
 
   // Reveal & Dispute / 7-Day Severity Escalation state
   const disputableReports = reports.filter(
@@ -1373,20 +1376,63 @@ export function BountyDetailModal({
                       </button>
                     )}
                     {bounty.status === 'WITHDRAW_PENDING' && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          runAction(
-                            () => onExecuteWithdraw(bounty.id),
-                            'Remaining escrow withdrawn and program marked Ended.'
-                          )
-                        }
-                        className="px-3.5 py-1.5 rounded-full bg-amber-400/20 hover:bg-amber-400/30 text-[11px] font-semibold text-amber-200 transition cursor-pointer"
-                      >
-                        Execute Withdraw &amp; End
-                      </button>
+                      <>
+                        {onCancelWithdraw && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              runAction(
+                                () => onCancelWithdraw(bounty.id),
+                                'Withdrawal cancelled — bounty is ACTIVE again.'
+                              )
+                            }
+                            className="px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-semibold text-white transition cursor-pointer"
+                          >
+                            Cancel Wind-Down
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            runAction(
+                              () => onExecuteWithdraw(bounty.id),
+                              'Remaining escrow withdrawn and program marked Ended.'
+                            )
+                          }
+                          className="px-3.5 py-1.5 rounded-full bg-amber-400/20 hover:bg-amber-400/30 text-[11px] font-semibold text-amber-200 transition cursor-pointer"
+                        >
+                          Execute Withdraw &amp; End
+                        </button>
+                      </>
                     )}
                   </div>
+                  {(bounty.status === 'ACTIVE' || bounty.status === 'PAUSED') && onTopUpBounty && isBountyOwner && (
+                    <div className="pt-2 border-t border-white/10 flex items-center gap-2">
+                      <input
+                        type="number"
+                        min="1"
+                        step="10"
+                        value={topUpGnot}
+                        onChange={(e) => setTopUpGnot(e.target.value)}
+                        placeholder="Top up GNOT"
+                        className="flex-1 h-8 px-2.5 rounded-lg bg-black/60 border border-white/15 text-xs font-mono text-white focus:outline-none focus:border-[#E8FF2A]"
+                      />
+                      <button
+                        type="button"
+                        disabled={!parseFloat(topUpGnot) || parseFloat(topUpGnot) <= 0}
+                        onClick={() =>
+                          runAction(async () => {
+                            const amt = Math.round(parseFloat(topUpGnot) * UGNOT_PER_GNOT)
+                            await onTopUpBounty(bounty.id, amt)
+                            setTopUpGnot('')
+                          }, `Added ${topUpGnot} GNOT to escrow!`)
+                        }
+                        className="h-8 px-3 rounded-lg bg-[#E8FF2A] text-black text-[11px] font-extrabold hover:bg-[#d7ee1a] disabled:opacity-40 transition cursor-pointer shrink-0"
+                      >
+                        Top Up
+                      </button>
+                    </div>
+                  )}
                   {!isBountyOwner && (
                     <p className="text-[10px] text-zinc-500">
                       Only {ownerCompanyName}&apos;s connected wallet can pause, resume, or wind down this program.

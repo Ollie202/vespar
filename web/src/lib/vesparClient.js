@@ -17,7 +17,7 @@ export const WITHDRAW_TIMELOCK_SEC = 7 * 24 * 60 * 60
 // Protocol economics: $500 minimum bounty lock + 2.5% platform fee (vs 10% industry average)
 export const MIN_BOUNTY_USD = 500
 export const PLATFORM_FEE_BPS = 250 // 2.5%
-export const DEFAULT_GNOT_USD_PRICE = 1.0 // Reference fallback if GNOT is not yet listed on spot APIs
+export const DEFAULT_GNOT_USD_PRICE = 0.041 // Live Mainnet reference fallback if all spot APIs are offline
 
 export const DEMO_ACCOUNTS = {
   hacker: 'g1qy5pzlu4j34cxkc06mzc7e29qq3x043pmpw4wu',
@@ -334,8 +334,23 @@ export async function fetchGitHubProfile(username) {
   }
 }
 
-// Fetch live GNOT/USD spot price if listed, with clean reference fallback
+// Fetch live GNOT/USD spot price via our redundant /api/price oracle (MEXC + CoinGecko), with direct fallback
 export async function fetchLiveGnotPriceUsd() {
+  try {
+    const res = await fetch('/api/price', { signal: AbortSignal.timeout(4500) })
+    if (res.ok) {
+      const json = await res.json()
+      if (typeof json?.priceUsd === 'number' && json.priceUsd > 0) {
+        return {
+          priceUsd: json.priceUsd,
+          isLive: Boolean(json.isLive),
+          source: json.source || 'Live',
+        }
+      }
+    }
+  } catch {
+    // fallback to direct CoinGecko below
+  }
   try {
     const res = await fetch(
       'https://api.coingecko.com/api/v3/simple/price?ids=gno-land,gnoland&vs_currencies=usd',
@@ -436,21 +451,51 @@ export async function queryOnyxRender(renderPath = '') {
   }
 }
 
-export async function fetchLatestOnChainBountyID() {
-  const md = await queryOnyxRender('')
-  if (!md) return null
-  const matches = [...md.matchAll(/\|\s*#(\d+)\s*\|/g)]
-  if (matches.length === 0) return null
-  return Math.max(...matches.map((m) => Number(m[1])))
+function parseEventAttr(txRes, attrKey) {
+  try {
+    const raw = JSON.stringify(txRes?.data || '')
+    const m = raw.match(new RegExp(`"${attrKey}"[^0-9]{1,20}"?(\\d+)"?`))
+    return m?.[1] ? Number(m[1]) : null
+  } catch {
+    return null
+  }
 }
 
-export async function fetchLatestOnChainReportID(chainBountyID) {
+export async function fetchLatestOnChainBountyID(minExpectedId = 0, txRes = null) {
+  const fromTx = parseEventAttr(txRes, 'bounty_id')
+  if (fromTx && fromTx >= minExpectedId) return fromTx
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const md = await queryOnyxRender('')
+    if (md) {
+      const matches = [...md.matchAll(/\|\s*#(\d+)\s*\|/g)]
+      if (matches.length > 0) {
+        const latest = Math.max(...matches.map((m) => Number(m[1])))
+        if (latest >= minExpectedId) return latest
+      }
+    }
+    if (attempt < 2) await new Promise((r) => setTimeout(r, 1200))
+  }
+  return null
+}
+
+export async function fetchLatestOnChainReportID(chainBountyID, minExpectedId = 0, txRes = null) {
+  const fromTx = parseEventAttr(txRes, 'report_id')
+  if (fromTx && fromTx >= minExpectedId) return fromTx
   if (!chainBountyID) return null
-  const md = await queryOnyxRender(`bounty/${chainBountyID}`)
-  if (!md) return null
-  const matches = [...md.matchAll(/\|\s*#(\d+)\s*\|/g)]
-  if (matches.length === 0) return null
-  return Math.max(...matches.map((m) => Number(m[1])))
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const md = await queryOnyxRender(`bounty/${chainBountyID}`)
+    if (md) {
+      const matches = [...md.matchAll(/\|\s*#(\d+)\s*\|/g)]
+      if (matches.length > 0) {
+        const latest = Math.max(...matches.map((m) => Number(m[1])))
+        if (latest >= minExpectedId) return latest
+      }
+    }
+    if (attempt < 2) await new Promise((r) => setTimeout(r, 1200))
+  }
+  return null
 }
 
 export async function fetchLiveOnChainJudges() {

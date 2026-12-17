@@ -433,7 +433,7 @@ export default function App() {
       throw new Error('Connect Adena Wallet to lock GNOT in escrow')
     }
 
-    await executeAdenaCreateBounty({
+    const txRes = await executeAdenaCreateBounty({
       caller: effectiveAddr,
       title,
       rules,
@@ -442,8 +442,15 @@ export default function App() {
       platformFeeUgnot: platformFeeUgnot || 0,
     })
 
-    // Resolve the exact on-chain bounty ID minted by r/vespar so future calls target the real ID
-    const liveChainBountyId = await fetchLatestOnChainBountyID().catch(() => null)
+    // Resolve the exact on-chain bounty ID minted by r/vespar (with finality retry + tx event parse)
+    const prevMaxChainBounty = state.bounties.reduce(
+      (m, b) => Math.max(m, b.onChainId || 0),
+      0
+    )
+    const liveChainBountyId = await fetchLatestOnChainBountyID(
+      FEATURE_FLAGS.MAINNET_CLEAN_MODE ? prevMaxChainBounty + 1 : 1,
+      txRes
+    ).catch(() => null)
     const assignedId = FEATURE_FLAGS.MAINNET_CLEAN_MODE
       ? liveChainBountyId || state.nextBountyID
       : Math.max(state.nextBountyID, liveChainBountyId || 0)
@@ -585,12 +592,20 @@ export default function App() {
     }
 
     const chainBountyId = bounty.onChainId ?? bountyID
-    await executeAdenaCall({
+    const txRes = await executeAdenaCall({
       caller: walletAddr,
       func: 'SubmitHash',
       args: [chainBountyId, commitHash],
     })
-    const liveChainReportId = await fetchLatestOnChainReportID(chainBountyId).catch(() => null)
+    const prevMaxChainReport = state.reports.reduce(
+      (m, r) => Math.max(m, r.onChainId || 0),
+      0
+    )
+    const liveChainReportId = await fetchLatestOnChainReportID(
+      chainBountyId,
+      FEATURE_FLAGS.MAINNET_CLEAN_MODE ? prevMaxChainReport + 1 : 1,
+      txRes
+    ).catch(() => null)
     const assignedReportId = FEATURE_FLAGS.MAINNET_CLEAN_MODE
       ? liveChainReportId || state.nextReportID
       : Math.max(state.nextReportID, liveChainReportId || 0)
@@ -626,6 +641,12 @@ export default function App() {
     const report = state.reports.find((r) => r.id === reportID)
     const bounty = state.bounties.find((b) => b.id === report?.bountyID)
     if (!report || !bounty) throw new Error('Report or bounty not found')
+    if (report.status === 'DISPUTED') {
+      throw new Error('This report is in active dispute and must be settled by the 2-of-3 Security Council')
+    }
+    if (report.status !== 'COMMITTED') {
+      throw new Error('This report has already been finalized')
+    }
     if (bounty.owner.toLowerCase() !== walletAddr.toLowerCase()) {
       throw new Error('Only the bounty owner wallet can approve and release escrow payouts')
     }
@@ -1006,6 +1027,62 @@ export default function App() {
         b.id === bountyID ? { ...b, lockedAmount: 0, status: 'CLOSED' } : b
       ),
     }))
+  }
+
+  const handleCancelWithdraw = async (bountyID) => {
+    if (!connected || !walletAddr) throw new Error('Connect Adena Wallet to cancel withdrawal')
+    const bounty = state.bounties.find((b) => b.id === bountyID)
+    if (!bounty || bounty.status !== 'WITHDRAW_PENDING') {
+      throw new Error('No withdrawal countdown is pending on this bounty')
+    }
+    if (bounty.owner.toLowerCase() !== walletAddr.toLowerCase()) {
+      throw new Error('Only the bounty owner wallet can cancel withdrawal')
+    }
+    if (FEATURE_FLAGS.ONCHAIN_PAUSE_ENABLED) {
+      await executeAdenaCall({
+        caller: walletAddr,
+        func: 'CancelWithdraw',
+        args: [bounty.onChainId ?? bountyID],
+      })
+    }
+    const updated = { ...bounty, status: 'ACTIVE', withdrawRequestedAt: 0 }
+    await upsertBountyToSupabase(updated)
+    setState((prev) => ({
+      ...prev,
+      bounties: prev.bounties.map((b) => (b.id === bountyID ? updated : b)),
+    }))
+    showToast(`Withdrawal cancelled — "${bounty.title}" is ACTIVE again`)
+  }
+
+  const handleTopUpBounty = async (bountyID, addUgnot) => {
+    if (!connected || !walletAddr) throw new Error('Connect Adena Wallet to top up escrow')
+    const bounty = state.bounties.find((b) => b.id === bountyID)
+    if (!bounty || bounty.status === 'CLOSED') {
+      throw new Error('Cannot top up a closed bounty')
+    }
+    if (!Number.isFinite(addUgnot) || addUgnot <= 0) {
+      throw new Error('Top-up amount must be greater than 0 GNOT')
+    }
+    if (!FEATURE_FLAGS.ONCHAIN_PAUSE_ENABLED) {
+      throw new Error('On-chain TopUpBounty activates automatically on the Mainnet realm')
+    }
+    await executeAdenaCall({
+      caller: walletAddr,
+      func: 'TopUpBounty',
+      args: [bounty.onChainId ?? bountyID],
+      send: `${Math.round(addUgnot)}ugnot`,
+    })
+    const updated = {
+      ...bounty,
+      lockedAmount: bounty.lockedAmount + Math.round(addUgnot),
+      initialAmount: (bounty.initialAmount || bounty.lockedAmount) + Math.round(addUgnot),
+    }
+    await upsertBountyToSupabase(updated)
+    setState((prev) => ({
+      ...prev,
+      bounties: prev.bounties.map((b) => (b.id === bountyID ? updated : b)),
+    }))
+    showToast(`Added ${formatGNOT(addUgnot)} to "${bounty.title}" escrow!`)
   }
 
   // --- Derived Metrics ---
@@ -1751,7 +1828,9 @@ export default function App() {
           onPauseBounty={handlePauseBounty}
           onResumeBounty={handleResumeBounty}
           onRequestWithdraw={handleRequestWithdraw}
+          onCancelWithdraw={handleCancelWithdraw}
           onExecuteWithdraw={handleExecuteWithdraw}
+          onTopUpBounty={handleTopUpBounty}
           onOpenMediationChat={({ bountyId, reportId }) =>
             setSupportTrigger({ open: true, mode: 'mediation', bountyId, reportId })
           }

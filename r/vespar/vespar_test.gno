@@ -778,3 +778,87 @@ func TestPauseAndResumeBounty(cur realm, t *testing.T) {
 		t.Fatalf("expected report ID 2 after resume, got %d", r2)
 	}
 }
+
+func TestJudgeVoteConservativeFloorBlocksRogueInflation(cur realm, t *testing.T) {
+	resetState()
+
+	roBanker := banker.NewReadonlyBanker()
+	hackerBalBefore := roBanker.GetCoin(testHackerAddr, DenomUGNOT)
+
+	bountyID := fundAndCreateBounty(cur, 10_000_000, "Rogue Guard Vault", "Scope.", "Critical: 10 GNOT")
+	reportText := "Medium rounding issue"
+	salt := "floor-salt"
+
+	testing.SetRealm(testing.NewUserRealm(testHackerAddr))
+	testing.SetOriginCaller(testHackerAddr)
+	reportID := SubmitHash(cross(cur), bountyID, sha256Hex(reportText, salt))
+	RevealAndDispute(cross(cur), reportID, reportText, salt)
+
+	// Judge #1 approves 2 GNOT
+	testing.SetRealm(testing.NewUserRealm(testJudge1))
+	testing.SetOriginCaller(testJudge1)
+	JudgeVote(cross(cur), reportID, true, 2_000_000)
+
+	// Rogue Judge #2 tries to drain 9 GNOT on the 2nd vote -> MUST pay conservative floor (2 GNOT), NOT 9 GNOT!
+	testing.SetRealm(testing.NewUserRealm(testJudge2))
+	testing.SetOriginCaller(testJudge2)
+	JudgeVote(cross(cur), reportID, true, 9_000_000)
+
+	hackerBalAfter := roBanker.GetCoin(testHackerAddr, DenomUGNOT)
+	if hackerBalAfter-hackerBalBefore != 2_000_000 {
+		t.Fatalf("expected conservative floor payout 2000000 ugnot, got %d", hackerBalAfter-hackerBalBefore)
+	}
+	if GetBounty(bountyID).LockedAmount != 8_000_000 {
+		t.Fatalf("expected 8000000 ugnot remaining safely in escrow, got %d", GetBounty(bountyID).LockedAmount)
+	}
+}
+
+func TestApproveAndPayBlockedDuringOpenDispute(cur realm, t *testing.T) {
+	resetState()
+
+	bountyID := fundAndCreateBounty(cur, 5_000_000, "No-Hijack Vault", "Scope.", "Critical: 5 GNOT")
+	reportText := "Critical auth bypass"
+	salt := "no-hijack-salt"
+
+	testing.SetRealm(testing.NewUserRealm(testHackerAddr))
+	testing.SetOriginCaller(testHackerAddr)
+	reportID := SubmitHash(cross(cur), bountyID, sha256Hex(reportText, salt))
+	RevealAndDispute(cross(cur), reportID, reportText, salt)
+
+	// Malicious protocol tries to pay 1 ugnot to force-close the open dispute -> MUST PANIC!
+	testing.SetRealm(testing.NewUserRealm(testOwnerAddr))
+	testing.SetOriginCaller(testOwnerAddr)
+	assertPanics(t, func() {
+		ApproveAndPay(cross(cur), reportID, 1)
+	}, "report is in active dispute")
+}
+
+func TestTopUpBountyAndCancelWithdraw(cur realm, t *testing.T) {
+	resetState()
+
+	bountyID := fundAndCreateBounty(cur, 3_000_000, "Growing Vault", "Scope.", "Critical: 3 GNOT")
+
+	// Top up with an additional 5 GNOT
+	testing.IssueCoins(cur.Address(), chain.Coins{{Denom: DenomUGNOT, Amount: 5_000_000}})
+	testing.SetRealm(testing.NewUserRealm(testOwnerAddr))
+	testing.SetOriginCaller(testOwnerAddr)
+	testing.SetOriginSend(chain.Coins{{Denom: DenomUGNOT, Amount: 5_000_000}})
+	newLocked := TopUpBounty(cross(cur), bountyID)
+	testing.SetOriginSend(chain.Coins{})
+
+	if newLocked != 8_000_000 || GetBounty(bountyID).LockedAmount != 8_000_000 {
+		t.Fatalf("expected topped-up balance 8000000, got %d", newLocked)
+	}
+
+	// Owner starts 7-day wind-down then cancels it cleanly
+	RequestWithdraw(cross(cur), bountyID)
+	if GetBounty(bountyID).Status != BountyStatusWithdrawPending {
+		t.Fatalf("expected WITHDRAW_PENDING, got %s", GetBounty(bountyID).Status)
+	}
+
+	CancelWithdraw(cross(cur), bountyID)
+	b := GetBounty(bountyID)
+	if b.Status != BountyStatusActive || b.WithdrawRequestedAt != 0 {
+		t.Fatalf("expected restored ACTIVE status with WithdrawRequestedAt=0, got status=%s ts=%d", b.Status, b.WithdrawRequestedAt)
+	}
+}

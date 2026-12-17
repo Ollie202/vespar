@@ -14,9 +14,9 @@ import (
 var (
 	admin  address
 	judges = [JudgeCount]address{
-		address("g1judge1Vespar0000000000000000000000000001"),
-		address("g1judge2Vespar0000000000000000000000000002"),
-		address("g1judge3Vespar0000000000000000000000000003"),
+		address("g1fcl89202upde7en0kc0hvvuy7uvge6p0agl7ad"),
+		address("g17m38u7k6p87v069nk3ptp4y7nrzut4rxm79gt5"),
+		address("g1xgh6ug69xzft3x3m7dm7306rvcykjt8mh3vhqa"),
 	}
 
 	nextBountyID    uint64 = 1
@@ -196,12 +196,17 @@ func SubmitHash(cur realm, bountyID uint64, commitHash string) uint64 {
 }
 
 // ApproveAndPay lets the bounty owner pay a bug hunter directly from the locked bounty escrow.
+// Once a report is DISPUTED, ApproveAndPay is locked so a malicious owner cannot pay 1 ugnot
+// to force-close an active 2-of-3 judge arbitration.
 func ApproveAndPay(cur realm, reportID uint64, amount int64) {
 	report, exists := reportByID[reportID]
 	if !exists {
 		panic("report not found")
 	}
-	if report.Status != ReportStatusCommitted && report.Status != ReportStatusDisputed {
+	if report.Status == ReportStatusDisputed {
+		panic("report is in active dispute; wait for 2-of-3 judge resolution")
+	}
+	if report.Status != ReportStatusCommitted {
 		panic("report is already finalized")
 	}
 
@@ -229,11 +234,6 @@ func ApproveAndPay(cur realm, reportID uint64, amount int64) {
 		bounty.Status = BountyStatusClosed
 	}
 
-	if d, hasDispute := disputesByReport[reportID]; hasDispute && d.Status == DisputeStatusOpen {
-		d.Status = DisputeStatusResolved
-		d.ResolvedPayout = amount
-	}
-
 	report.Status = ReportStatusPaid
 	report.PaidAmount += amount
 	report.PaidAt = time.Now().Unix()
@@ -250,6 +250,60 @@ func ApproveAndPay(cur realm, reportID uint64, amount int64) {
 		"owner", bounty.Owner.String(),
 		"hacker", report.Hacker.String(),
 		"amount_ugnot", strconv.FormatInt(amount, 10),
+	)
+}
+
+// TopUpBounty locks additional native ugnot into an existing ACTIVE or PAUSED bounty escrow.
+func TopUpBounty(cur realm, bountyID uint64) int64 {
+	bounty, exists := bountyByID[bountyID]
+	if !exists {
+		panic("bounty not found")
+	}
+	if bounty.Status == BountyStatusClosed {
+		panic("cannot top up a closed bounty")
+	}
+	if !cur.Previous().IsUserCall() {
+		panic("TopUpBounty must be called directly by a user")
+	}
+	sent := unsafe.OriginSend()
+	added := sent.AmountOf(DenomUGNOT)
+	if added <= 0 {
+		panic("must attach positive ugnot coins to top up escrow")
+	}
+
+	bounty.LockedAmount += added
+
+	chain.Emit(
+		"BountyToppedUp",
+		"bounty_id", strconv.FormatUint(bounty.ID, 10),
+		"sender", cur.Previous().Address().String(),
+		"added_ugnot", strconv.FormatInt(added, 10),
+		"new_locked_ugnot", strconv.FormatInt(bounty.LockedAmount, 10),
+	)
+
+	return bounty.LockedAmount
+}
+
+// CancelWithdraw lets the bounty owner cancel a pending 7-day withdrawal countdown and return to ACTIVE.
+func CancelWithdraw(cur realm, bountyID uint64) {
+	bounty, exists := bountyByID[bountyID]
+	if !exists {
+		panic("bounty not found")
+	}
+	if cur.Previous().Address() != bounty.Owner {
+		panic("only the bounty owner can cancel withdrawal")
+	}
+	if bounty.Status != BountyStatusWithdrawPending {
+		panic("no withdrawal is currently pending")
+	}
+
+	bounty.WithdrawRequestedAt = 0
+	bounty.Status = BountyStatusActive
+
+	chain.Emit(
+		"WithdrawCancelled",
+		"bounty_id", strconv.FormatUint(bounty.ID, 10),
+		"owner", bounty.Owner.String(),
 	)
 }
 
@@ -496,30 +550,44 @@ func JudgeVote(cur realm, reportID uint64, approve bool, payoutAmount int64) {
 	)
 
 	var approvals, rejections int
+	var minApprovedTotal int64
 	for _, v := range dispute.Votes {
 		if v.Approve {
 			approvals++
+			if minApprovedTotal == 0 || v.PayoutAmount < minApprovedTotal {
+				minApprovedTotal = v.PayoutAmount
+			}
 		} else {
 			rejections++
 		}
 	}
 
 	if approvals >= JudgeQuorum {
-		b := banker.NewBanker(banker.BankerTypeRealmSend, cur)
-		b.SendCoins(cur.Address(), report.Hacker, chain.Coins{{Denom: DenomUGNOT, Amount: additionalPayout}})
+		// Security invariant: pay the conservative intersection (minimum) of approving judges' amounts
+		// so a single rogue 2nd voter can NEVER unilaterally inflate a payout to drain escrow.
+		agreedAdditional := minApprovedTotal
+		if dispute.IsEscalation {
+			agreedAdditional = minApprovedTotal - dispute.PriorPaid
+		}
+		if agreedAdditional <= 0 || agreedAdditional > bounty.LockedAmount {
+			panic("agreed judge payout out of locked escrow bounds")
+		}
 
-		bounty.LockedAmount -= additionalPayout
+		b := banker.NewBanker(banker.BankerTypeRealmSend, cur)
+		b.SendCoins(cur.Address(), report.Hacker, chain.Coins{{Denom: DenomUGNOT, Amount: agreedAdditional}})
+
+		bounty.LockedAmount -= agreedAdditional
 		if bounty.LockedAmount == 0 {
 			bounty.Status = BountyStatusClosed
 		}
 
 		dispute.Status = DisputeStatusResolved
-		dispute.ResolvedPayout = additionalPayout
+		dispute.ResolvedPayout = agreedAdditional
 		report.Status = ReportStatusResolved
-		report.PaidAmount = dispute.PriorPaid + additionalPayout
+		report.PaidAmount = dispute.PriorPaid + agreedAdditional
 
-		hackerEarnings[report.Hacker] += additionalPayout
-		totalPaidUGNOT += additionalPayout
+		hackerEarnings[report.Hacker] += agreedAdditional
+		totalPaidUGNOT += agreedAdditional
 		if dispute.IsEscalation {
 			// Protocol wrongfully lowballed a valid bug — revoke unearned Paid On Time credit
 			if ownerPaidOnTime[bounty.Owner] > 0 {
@@ -534,7 +602,7 @@ func JudgeVote(cur realm, reportID uint64, approve bool, payoutAmount int64) {
 			"report_id", strconv.FormatUint(reportID, 10),
 			"bounty_id", strconv.FormatUint(bounty.ID, 10),
 			"hacker", report.Hacker.String(),
-			"payout_ugnot", strconv.FormatInt(additionalPayout, 10),
+			"payout_ugnot", strconv.FormatInt(agreedAdditional, 10),
 			"total_award_ugnot", strconv.FormatInt(report.PaidAmount, 10),
 		)
 	} else if rejections >= JudgeQuorum {
