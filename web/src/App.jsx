@@ -296,6 +296,21 @@ export default function App() {
     setTimeout(() => setCopiedAddr(false), 1800)
   }
 
+  const handleToggleLeaderboardPrivacy = () => {
+    if (!connected || !walletAddr) return
+    const prev = loadProfileMeta(walletAddr)
+    const nextHidden = !prev.hideFromLeaderboard
+    const updated = { ...prev, hideFromLeaderboard: nextHidden }
+    saveProfileMeta(walletAddr, updated)
+    syncProfileToSupabase(walletAddr, updated)
+    setProfileVersion((v) => v + 1)
+    showToast(
+      nextHidden
+        ? 'Stats hidden from public Leaderboard (protocols you audit can still view your profile).'
+        : 'Your profile & stats are now public on the Leaderboard.'
+    )
+  }
+
   const openProtocolOwnerApplication = () => {
     setProfileModal({ open: false, isFirstTime: false })
     setWalletMenuOpen(false)
@@ -1458,6 +1473,7 @@ export default function App() {
           profileVersion={profileVersion}
           onConnectAdena={handleConnectAdena}
           onConnectSandbox={() => handleConnectSandbox(DEMO_ACCOUNTS.hacker)}
+          onTogglePrivacy={handleToggleLeaderboardPrivacy}
           onBack={() => navigate('home')}
           onSelectBounty={openBountyPage}
           onSelectProfile={openPublicProfile}
@@ -1499,6 +1515,7 @@ export default function App() {
           onClose={() => navigate('home')}
           onOpenEditProfile={() => setProfileModal({ open: true, isFirstTime: false })}
           onConnectPrompt={() => handleConnectSandbox(DEMO_ACCOUNTS.hacker)}
+          onSelectProfile={openPublicProfile}
           onSubmitHash={handleSubmitHash}
           onApproveAndPay={handleApproveAndPay}
           onRevealAndDispute={handleRevealAndDispute}

@@ -25,6 +25,7 @@ export async function syncProfileToSupabase(address, meta) {
         x_handle: meta.xHandle || '',
         avatar_data_url: meta.avatarDataUrl || '',
         company_logo_url: meta.companyLogoUrl || '',
+        hide_from_leaderboard: Boolean(meta.hideFromLeaderboard),
         updated_at: new Date().toISOString(),
       },
       { onConflict: 'wallet_address' }
@@ -57,6 +58,7 @@ export async function fetchProfileFromSupabase(address) {
       xConnected: Boolean(data.x_handle),
       avatarDataUrl: data.avatar_data_url || '',
       companyLogoUrl: data.company_logo_url || '',
+      hideFromLeaderboard: Boolean(data.hide_from_leaderboard),
     }
   } catch {
     return null
@@ -223,6 +225,7 @@ export async function fetchVesparStateFromSupabase() {
         xConnected: Boolean(row.x_handle),
         avatarDataUrl: row.avatar_data_url || '',
         companyLogoUrl: row.company_logo_url || '',
+        hideFromLeaderboard: Boolean(row.hide_from_leaderboard),
       }
     }
 

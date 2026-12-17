@@ -77,6 +77,7 @@ export function BountyDetailModal({
   onClose,
   onOpenEditProfile,
   onConnectPrompt,
+  onSelectProfile,
   onSubmitHash,
   onApproveAndPay,
   onRevealAndDispute,
@@ -750,6 +751,7 @@ export function BountyDetailModal({
                         <thead className="bg-white/[0.04] text-[10px] uppercase tracking-wider text-zinc-400">
                           <tr>
                             <th className="py-3 px-3.5">ID</th>
+                            <th className="py-3 px-3.5">Researcher</th>
                             <th className="py-3 px-3.5">Commit Hash</th>
                             <th className="py-3 px-3.5">Status</th>
                             <th className="py-3 px-3.5">Payout</th>
@@ -760,9 +762,23 @@ export function BountyDetailModal({
                           {reports.map((r) => {
                             const disp = disputes[r.id]
                             const voteCount = disp ? Object.keys(disp.votes || {}).length : 0
+                            const contributorMeta = loadProfileMeta(r.hacker)
                             return (
                               <tr key={r.id} className="bg-white/[0.01]">
                                 <td className="py-3 px-3.5 font-mono text-zinc-300">#{r.id}</td>
+                                <td className="py-3 px-3.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => onSelectProfile?.(r.hacker)}
+                                    className="inline-flex items-center gap-2 text-left hover:text-[#E8FF2A] transition cursor-pointer"
+                                    title="View contributor profile"
+                                  >
+                                    <ProfileAvatar profile={contributorMeta} address={r.hacker} size="sm" />
+                                    <span className="font-bold text-white hover:text-[#E8FF2A] truncate max-w-[120px]">
+                                      {contributorMeta?.displayName || `${r.hacker.slice(0, 8)}...`}
+                                    </span>
+                                  </button>
+                                </td>
                                 <td className="py-3 px-3.5 font-mono text-[11px] text-zinc-400" title={r.commitHash}>
                                   {shortenHash(r.commitHash)}
                                 </td>

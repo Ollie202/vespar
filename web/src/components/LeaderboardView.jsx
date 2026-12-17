@@ -4,8 +4,11 @@ import {
   ArrowUpRight,
   Award,
   CheckCircle2,
+  Eye,
+  EyeOff,
   Github,
   Globe,
+  Lock,
   Trophy,
   Wallet,
   X,
@@ -37,6 +40,7 @@ export function LeaderboardView({
   profileVersion = 0,
   onConnectAdena,
   onConnectSandbox,
+  onTogglePrivacy,
   onBack,
   onSelectBounty,
   onSelectProfile,
@@ -58,6 +62,7 @@ export function LeaderboardView({
         profile: meta,
         name: meta.displayName || shortenAddr(addr),
         handle: meta.handle || '',
+        isHidden: Boolean(meta.hideFromLeaderboard),
         rank: slotInfo.rank,
         earned,
         earnedUsd,
@@ -302,7 +307,7 @@ export function LeaderboardView({
             </div>
           </div>
 
-          <div className="flex items-center justify-between sm:justify-end gap-4 shrink-0">
+          <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3 shrink-0">
             <div className="sm:text-right">
               <div className="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold">
                 {tab === 'hunters' ? 'Your Earnings' : 'Active Escrow'}
@@ -313,6 +318,28 @@ export function LeaderboardView({
                   : formatUSD(ugnotToUsd(myProtocolRow?.locked || 0, priceUsd))}
               </div>
             </div>
+            {tab === 'hunters' && onTogglePrivacy && (
+              <button
+                type="button"
+                onClick={onTogglePrivacy}
+                title="Toggle whether your stats & profile appear publicly on the Leaderboard"
+                className={`px-3.5 py-2 rounded-full text-xs font-bold transition inline-flex items-center gap-1.5 cursor-pointer border ${
+                  myProfile?.hideFromLeaderboard
+                    ? 'bg-amber-500/15 text-amber-200 border-amber-400/30 hover:bg-amber-500/25'
+                    : 'bg-white/[0.06] text-zinc-300 border-white/15 hover:bg-white/12 hover:text-white'
+                }`}
+              >
+                {myProfile?.hideFromLeaderboard ? (
+                  <>
+                    <EyeOff className="w-3.5 h-3.5" /> Hidden
+                  </>
+                ) : (
+                  <>
+                    <Eye className="w-3.5 h-3.5" /> Public
+                  </>
+                )}
+              </button>
+            )}
             <button
               type="button"
               onClick={() =>
@@ -348,12 +375,19 @@ export function LeaderboardView({
                 <tbody className="divide-y divide-white/10">
                   {hunterRows.map((row, idx) => {
                     const isMe = connected && row.addr === walletAddr
+                    const isMasked = row.isHidden
                     return (
                     <tr
                       key={row.addr}
-                      onClick={() => onSelectProfile?.(row.addr)}
-                      className={`group transition cursor-pointer ${
-                        isMe ? 'bg-[#E8FF2A]/[0.07] hover:bg-[#E8FF2A]/[0.11]' : 'hover:bg-white/[0.03]'
+                      onClick={() => !isMasked && onSelectProfile?.(row.addr)}
+                      className={`group transition ${
+                        isMasked ? 'cursor-default opacity-80' : 'cursor-pointer'
+                      } ${
+                        isMe
+                          ? 'bg-[#E8FF2A]/[0.07] hover:bg-[#E8FF2A]/[0.11]'
+                          : isMasked
+                            ? 'bg-white/[0.01]'
+                            : 'hover:bg-white/[0.03]'
                       }`}
                     >
                       <td className="py-4 px-5">
@@ -373,25 +407,48 @@ export function LeaderboardView({
                       </td>
                       <td className="py-4 px-5">
                         <div className="flex items-center gap-3">
-                          <ProfileAvatar profile={row.profile} address={row.addr} size="md" />
+                          {isMasked ? (
+                            <div className="w-10 h-10 rounded-xl bg-white/[0.06] border border-white/10 flex items-center justify-center text-zinc-400 shrink-0">
+                              <EyeOff className="w-4 h-4" />
+                            </div>
+                          ) : (
+                            <ProfileAvatar profile={row.profile} address={row.addr} size="md" />
+                          )}
                           <div>
-                            <div className="font-bold text-white text-sm flex items-center gap-1.5 group-hover:text-[#E8FF2A] transition">
-                              <span>{row.name}</span>
+                            <div
+                              className={`font-bold text-sm flex items-center gap-1.5 transition ${
+                                isMasked ? 'text-zinc-300' : 'text-white group-hover:text-[#E8FF2A]'
+                              }`}
+                            >
+                              <span>{isMasked ? 'Anonymous Researcher' : row.name}</span>
                               {isMe && (
                                 <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider bg-[#E8FF2A] text-black">
                                   You
                                 </span>
                               )}
-                              <span className="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-white/10 text-zinc-300">
-                                {row.rank}
-                              </span>
-                              <ArrowUpRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 transition" />
+                              {isMasked ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-white/10 text-zinc-400">
+                                  <Lock className="w-2.5 h-2.5" /> Private
+                                </span>
+                              ) : (
+                                <>
+                                  <span className="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-white/10 text-zinc-300">
+                                    {row.rank}
+                                  </span>
+                                  <ArrowUpRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 transition" />
+                                </>
+                              )}
                             </div>
-                            {row.handle && <div className="text-[11px] text-zinc-500">{row.handle}</div>}
+                            {!isMasked && row.handle && (
+                              <div className="text-[11px] text-zinc-500">{row.handle}</div>
+                            )}
                           </div>
                         </div>
                       </td>
                       <td className="py-4 px-5" onClick={(e) => e.stopPropagation()}>
+                        {isMasked ? (
+                          <span className="text-[11px] text-zinc-500 italic">Hidden on leaderboard</span>
+                        ) : (
                         <div className="flex items-center gap-1.5">
                           {row.profile?.xHandle && (
                             <a
@@ -427,17 +484,28 @@ export function LeaderboardView({
                             </a>
                           )}
                         </div>
+                        )}
                       </td>
                       <td className="py-4 px-5 text-right">
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 font-semibold">
-                          <Award className="w-3 h-3" /> {row.paidReports} paid
-                        </span>
+                        {isMasked ? (
+                          <span className="text-zinc-500 font-mono">•••</span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 font-semibold">
+                            <Award className="w-3 h-3" /> {row.paidReports} paid
+                          </span>
+                        )}
                       </td>
                       <td className="py-4 px-5 text-right">
-                        <div className="font-extrabold text-[#E8FF2A] text-sm">
-                          {formatUSD(row.earnedUsd)}
-                        </div>
-                        <div className="text-[10px] font-mono text-zinc-500">({formatGNOT(row.earned)})</div>
+                        {isMasked ? (
+                          <span className="text-zinc-500 font-mono">Hidden</span>
+                        ) : (
+                          <>
+                            <div className="font-extrabold text-[#E8FF2A] text-sm">
+                              {formatUSD(row.earnedUsd)}
+                            </div>
+                            <div className="text-[10px] font-mono text-zinc-500">({formatGNOT(row.earned)})</div>
+                          </>
+                        )}
                       </td>
                     </tr>
                     )

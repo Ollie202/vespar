@@ -4,6 +4,7 @@ import {
   Building2,
   Camera,
   Check,
+  EyeOff,
   Github,
   Globe,
   Pencil,
@@ -80,6 +81,9 @@ export function ProfileSetupModal({
   const [avatarDataUrl, setAvatarDataUrl] = useState(
     isFirstTime ? '' : initialProfile?.avatarDataUrl || ''
   )
+  const [hideFromLeaderboard, setHideFromLeaderboard] = useState(
+    isFirstTime ? false : Boolean(initialProfile?.hideFromLeaderboard)
+  )
   const [error, setError] = useState('')
   const fileRef = useRef(null)
 
@@ -138,6 +142,7 @@ export function ProfileSetupModal({
       xHandle: isFirstTime ? '' : cleanX,
       xConnected: !isFirstTime && Boolean(cleanX),
       avatarDataUrl,
+      hideFromLeaderboard: isFirstTime ? false : hideFromLeaderboard,
     })
   }
 
@@ -339,6 +344,25 @@ export function ProfileSetupModal({
                   className="w-full h-10 pl-9 pr-4 rounded-xl bg-white/[0.04] border border-white/15 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#E8FF2A]"
                 />
               </div>
+
+              {/* Leaderboard Privacy Toggle */}
+              <label className="flex items-start justify-between gap-3 rounded-2xl bg-white/[0.03] border border-white/10 p-3.5 cursor-pointer select-none">
+                <div className="flex items-start gap-2.5">
+                  <EyeOff className="w-4 h-4 text-zinc-400 mt-0.5 shrink-0" />
+                  <div>
+                    <div className="text-xs font-bold text-white">Hide stats from public Leaderboard</div>
+                    <p className="text-[11px] text-zinc-500 leading-snug mt-0.5">
+                      Masks your identity &amp; socials on the Leaderboard. Protocol owners whose bounties you contribute to can still view your profile.
+                    </p>
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={hideFromLeaderboard}
+                  onChange={(e) => setHideFromLeaderboard(e.target.checked)}
+                  className="mt-1 accent-[#E8FF2A] w-4 h-4 shrink-0 cursor-pointer"
+                />
+              </label>
             </div>
           )}
 
