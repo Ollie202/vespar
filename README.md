@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://vespar.site"><img src="https://img.shields.io/badge/Live%20App-vespar.site-E8FF2A?style=for-the-badge&logo=vercel&logoColor=000000" alt="Live App" /></a>
-  <a href="https://onyx.testnets.gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/v2/vespar"><img src="https://img.shields.io/badge/Gno.land-v2%2Fvespar-10b981?style=for-the-badge" alt="On-Chain Realm" /></a>
+  <a href="https://gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vespar"><img src="https://img.shields.io/badge/Gno.land%20Mainnet-r%2Fvespar-10b981?style=for-the-badge" alt="On-Chain Mainnet Realm" /></a>
   <img src="https://img.shields.io/badge/Gno%20Tests-22%2F22%20PASS-22c55e?style=for-the-badge" alt="22/22 Gno Tests Passing" />
   <img src="https://img.shields.io/badge/Wallet-Adena%20Native-111111?style=for-the-badge" alt="Adena Native" />
 </p>
@@ -21,25 +21,25 @@
 
 ---
 
-## Live Links & On-Chain Proof
+## Live Links & On-Chain Proof (Gno.land Mainnet `gnoland-1`)
 
 | Resource | Link / Path |
 | --- | --- |
 | **Live Web App** | https://vespar.site |
-| **On-Chain Realm (`gnoweb` Home)** | https://onyx.testnets.gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/v2/vespar |
-| **Single Bounty + `vesparseal` Badge** | https://onyx.testnets.gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/v2/vespar:bounty/1 |
-| **Active 3-Judge Council & Audit Log** | https://onyx.testnets.gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/v2/vespar:judges |
-| **Direct Zero-Frontend Call Console** | https://onyx.testnets.gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/v2/vespar$help |
-| **Composable Package (`p/vesparseal`)** | https://onyx.testnets.gno.land/p/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vesparseal |
-| **Realm Path** | `gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/v2/vespar` |
-| **Package Path** | `gno.land/p/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vesparseal` |
+| **Mainnet Escrow Realm (`gnoweb` Home)** | https://gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vespar |
+| **Mainnet Active 3-Judge Council (`:judges`)** | https://gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vespar:judges |
+| **Mainnet Direct Zero-Frontend Console (`$help`)** | https://gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vespar$help |
+| **Mainnet Composable Package (`p/vesparseal`)** | https://gno.land/p/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vesparseal |
+| **Mainnet Realm Path** | `gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vespar` |
+| **Mainnet Package Path** | `gno.land/p/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vesparseal` |
 
-### Verified On-Chain Transactions (`onyx-1`)
+### Verified Gno.land Mainnet Transactions (`gnoland-1`)
 | Action | Block Height | Transaction Hash |
 | --- | --- | --- |
-| Deploy `p/vesparseal` | `1892691` | `wzDTNLN0qnZy9z1Zv69XO5gaLdQ39zVpSDhQ/yJ2ibE=` |
-| Deploy `r/vespar` (`v2/vespar`) | `1910227` | `VMmpG4VrUkTB9GyEeAGFet6S3HMUVSWLvW0gjEb8tVw=` |
-| Seat Lead Mediator (Council Seat #3) | `1925201` | `ERd6Jhy9wEGyxcCEzpKvakDi8NPCmRrjEJlc9RNRLCs=` |
+| Deploy `p/vesparseal` (Mainnet) | `2353942` | `uDvjAsdaLHPtz6pYRJF6P22cKxm2N5axveg6B3jBcPA=` |
+| Deploy `r/vespar` (Mainnet — Judge #3 seated from Block 0) | `2353967` | `H5VwP7G61nwaN3lRUc/xfjG9CKpnu608+KzuUh8APaQ=` |
+
+*(Prior Onyx Testnet seeded staging realm also live at `https://onyx.testnets.gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/v2/vespar`.)*
 
 ---
 

@@ -111,12 +111,11 @@ Vespar is **not** a Solidity app ported to Go — it leans directly into capabil
 ## 5. Live Deployment & Verification Proof
 
 - **Live Web App:** https://vespar.site (Vercel mirror: https://vespar.vercel.app)
-- **Fallback Web Mirror (Railway):** https://vespar-web-production.up.railway.app/
-- **GitHub Repository:** https://github.com/Ollie202/vespar
-- **Onyx Testnet Realm (`v2/vespar`):** https://onyx.testnets.gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/v2/vespar (Height `1910227`, TX `VMmpG4VrUkTB9GyEeAGFet6S3HMUVSWLvW0gjEb8tVw=`)
-- **Onyx Testnet Judge Audit Log (`:judges`):** https://onyx.testnets.gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/v2/vespar:judges
-- **Onyx Testnet Package (`p/vesparseal`):** https://onyx.testnets.gno.land/p/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vesparseal
-- **Gno Unit Tests:** `18/18 PASS` (`3/3` in `p/vesparseal`, `15/15` in `r/vespar` via `gno test -v ./p/vesparseal ./r/vespar`)
+- **Gno.land Mainnet Realm (`gnoland-1`):** https://gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vespar (Height `2353967`, TX `H5VwP7G61nwaN3lRUc/xfjG9CKpnu608+KzuUh8APaQ=`)
+- **Gno.land Mainnet Judge Audit Log (`:judges`):** https://gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vespar:judges
+- **Gno.land Mainnet Package (`p/vesparseal`):** https://gno.land/p/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vesparseal (Height `2353942`, TX `uDvjAsdaLHPtz6pYRJF6P22cKxm2N5axveg6B3jBcPA=`)
+- **Onyx Testnet Staging Realm (`v2/vespar`):** https://onyx.testnets.gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/v2/vespar (Height `1910227`, TX `VMmpG4VrUkTB9GyEeAGFet6S3HMUVSWLvW0gjEb8tVw=`)
+- **Gno Unit & Security Tests:** `22/22 PASS` (`3/3` in `p/vesparseal`, `19/19` in `r/vespar` via `gno test -v ./p/vesparseal ./r/vespar`)
 - **Supabase Project:** `Vespar` (`zcoudxamrurvfhgzdsjs` — 7 live tables with RLS enabled: `profiles`, `bounties`, `reports`, `disputes`, `alert_subscribers`, `support_tickets`, `support_messages`)
 - **Lead Mediator (Council Seat #3 on-chain):** `g1xgh6ug69xzft3x3m7dm7306rvcykjt8mh3vhqa` (Seated live on Onyx Testnet `v2/vespar` at Height `1925201`, TX `ERd6Jhy9wEGyxcCEzpKvakDi8NPCmRrjEJlc9RNRLCs=`)
 

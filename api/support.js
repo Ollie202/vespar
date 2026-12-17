@@ -18,14 +18,14 @@ COMPLETE KNOWLEDGE OF VESPAR (EVERY DETAIL OF THIS BUILD):
 
 1. CORE PROBLEM & ARCHITECTURE
 - Vespar eliminates rug-pulls, ghosted reports, and unfair severity lowballing in Web3 bug bounties.
-- Built natively in Gno on Gno.land (Onyx Testnet chain ID: onyx-1, RPC: rpc.onyx.testnets.gno.land:443).
-- Live Escrow Realm: gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/v2/vespar
-- Live Embeddable Trust Mark Package: gno.land/p/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vesparseal (any Gno protocol can import vesparseal.RenderSeal(...) to embed a live "Protected by Vespar" escrow badge inside its own gnoweb Render() page).
+- Built natively in Gno and deployed LIVE on Gno.land Mainnet (chain ID: gnoland-1, RPC: https://rpc.gno.land:443).
+- Live Mainnet Escrow Realm: gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vespar (Block Height 2353967)
+- Live Mainnet Embeddable Trust Mark Package: gno.land/p/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vesparseal (Block Height 2353942 — any Gno protocol can import vesparseal.RenderSeal(...) to embed a live "Protected by Vespar" escrow badge inside its own gnoweb Render() page).
 - Zero-Frontend gnoweb Resilience: Even if vespar.site goes offline, every locked GNOT balance, withdrawal countdown, vesparseal badge, submitted hash, and judge audit log stays 100% live and callable directly on-chain via gnoweb:
-  - Home: https://onyx.testnets.gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/v2/vespar
-  - Bounty page: ...v2/vespar:bounty/<id>
-  - Judges & immutable audit log: ...v2/vespar:judges
-  - Direct on-chain function calls: ...v2/vespar$help
+  - Home: https://gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vespar
+  - Bounty page: https://gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vespar:bounty/<id>
+  - Judges & immutable audit log: https://gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vespar:judges
+  - Direct on-chain function calls: https://gno.land/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vespar$help
 
 2. WALLET & AUTHENTICATION
 - Vespar uses Adena Wallet (https://adena.app), the official native Gno.land browser wallet with g1... bech32 addresses.

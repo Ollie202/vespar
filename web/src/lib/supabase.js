@@ -158,24 +158,9 @@ export function normalizeHandle(displayName = '') {
 }
 
 const RESERVED_HANDLES = new Map([
-  ['@0xkestrel', 'g1qy5pzlu4j34cxkc06mzc7e29qq3x043pmpw4wu'],
-  ['@vespera', 'g1k9v4m8x2n7p5q3r8t1w6y4z2a9c5e7h3j8m2n4'],
-  ['@vesperasec', 'g1k9v4m8x2n7p5q3r8t1w6y4z2a9c5e7h3j8m2n4'],
-  ['@nullbyte', 'g1x7c3v5b9n2m4k6j8h1g3f5d7s9a2p4o6i8u1y3'],
-  ['@nullbyte_gno', 'g1x7c3v5b9n2m4k6j8h1g3f5d7s9a2p4o6i8u1y3'],
-  ['@ciphervalkyrie', 'g1v9l4k7r2y5c8p3h6n1m4q7w2z5x8b3d6f9j2t5'],
-  ['@zerodaygno', 'g1z0d4y7g2n5o8s3e6c1r4u7t2y5w8h3i6t9e2h5'],
-  ['@zeroday_gno', 'g1z0d4y7g2n5o8s3e6c1r4u7t2y5w8h3i6t9e2h5'],
-  ['@fluxlabs', 'g147re0s6qu3pa0j3fvr5dwen3cn6hxa4l2e3f3r'],
-  ['@fluxlabssecurity', 'g147re0s6qu3pa0j3fvr5dwen3cn6hxa4l2e3f3r'],
-  ['@kestrelfi', 'g1z8x6c4v2b9n7m5k3j1h8g6f4d2s9a7p5o3i1u9'],
-  ['@kestrelfinance', 'g1z8x6c4v2b9n7m5k3j1h8g6f4d2s9a7p5o3i1u9'],
-  ['@atlasbridge', 'g1a8t4l2s6b9r3d5g7e1x4c2v8n6m0p3q5w7y9k2'],
-  ['@meridianliquid', 'g1m3r7d9n2l5q8s4t6k1p9v3w5x7z2c4b6n8h0f4'],
-  ['@agoradao', 'g1g9r2d4o6t8r3s5u7y1p2w4q6e8r0t2y4u6i8o0'],
-  ['@aegissafe', 'g1e7g5s3m1l9t7s5g3w1l9t7k5y3p1r9n7b5v3c1'],
   ['@vespar', 'reserved'],
   ['@admin', 'reserved'],
+  ['@vespar_mediator', 'g1xgh6ug69xzft3x3m7dm7306rvcykjt8mh3vhqa'],
 ])
 
 export async function checkUsernameAvailability(displayName, currentAddress = '') {

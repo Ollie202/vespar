@@ -10,7 +10,7 @@ import (
 const (
 	// UGNOTPerGNOT is the number of micro-GNOT in 1 GNOT.
 	UGNOTPerGNOT = 1_000_000
-	// DefaultEscrowPath is the canonical Vespar escrow realm path on Onyx Testnet.
+	// DefaultEscrowPath is the canonical Vespar escrow realm path on Gno.land.
 	DefaultEscrowPath = "/r/g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz/vespar"
 )
 
