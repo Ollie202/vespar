@@ -31,11 +31,15 @@ export async function syncProfileToSupabase(address, meta) {
       },
       { onConflict: 'wallet_address' }
     )
-    if (error) console.warn('Supabase profile sync:', error.message)
+    if (error) {
+      console.warn('Supabase profile sync:', error.message)
+      return { ok: false, error: error.message }
+    }
+    return { ok: true, error: null }
   } catch (err) {
     console.warn('Supabase profile sync error:', err)
+    return { ok: false, error: err?.message || 'Profile sync error' }
   }
-  return null
 }
 
 export async function fetchProfileFromSupabase(address) {
@@ -70,9 +74,10 @@ export async function fetchProfileFromSupabase(address) {
 export async function upsertBountyToSupabase(bounty) {
   if (!supabase || !bounty) return
   try {
-    await supabase.from('bounties').upsert(
+    const { error } = await supabase.from('bounties').upsert(
       {
         id: bounty.id,
+        on_chain_id: bounty.onChainId ?? bounty.id,
         owner_address: bounty.owner,
         title: bounty.title,
         category: bounty.category || 'DEX',
@@ -90,6 +95,7 @@ export async function upsertBountyToSupabase(bounty) {
       },
       { onConflict: 'id' }
     )
+    if (error) console.warn('Supabase bounty upsert:', error.message)
   } catch {
     // non-blocking
   }
@@ -98,9 +104,10 @@ export async function upsertBountyToSupabase(bounty) {
 export async function upsertReportToSupabase(report) {
   if (!supabase || !report) return
   try {
-    await supabase.from('reports').upsert(
+    const { error } = await supabase.from('reports').upsert(
       {
         id: report.id,
+        on_chain_id: report.onChainId ?? report.id,
         bounty_id: report.bountyID,
         hacker_address: report.hacker,
         commit_hash: report.commitHash,
@@ -108,9 +115,11 @@ export async function upsertReportToSupabase(report) {
         revealed_text: report.revealedText || '',
         paid_ugnot: report.paidAmount || 0,
         paid_usd: report.paidAmountUsd || 0,
+        paid_at: report.paidAt || 0,
       },
       { onConflict: 'id' }
     )
+    if (error) console.warn('Supabase report upsert:', error.message)
   } catch {
     // non-blocking
   }
@@ -119,7 +128,7 @@ export async function upsertReportToSupabase(report) {
 export async function upsertDisputeToSupabase(dispute) {
   if (!supabase || !dispute) return
   try {
-    await supabase.from('disputes').upsert(
+    const { error } = await supabase.from('disputes').upsert(
       {
         report_id: dispute.reportID,
         bounty_id: dispute.bountyID,
@@ -127,10 +136,13 @@ export async function upsertDisputeToSupabase(dispute) {
         revealed_text: dispute.revealedText,
         status: dispute.status,
         resolved_payout_ugnot: dispute.resolvedPayout || 0,
+        prior_paid_ugnot: dispute.priorPaid || 0,
+        is_escalation: Boolean(dispute.isEscalation),
         votes: dispute.votes || {},
       },
       { onConflict: 'report_id' }
     )
+    if (error) console.warn('Supabase dispute upsert:', error.message)
   } catch {
     // non-blocking
   }
@@ -254,6 +266,7 @@ export async function fetchVesparStateFromSupabase() {
 
     const bounties = (bRes.data || []).map((row) => ({
       id: Number(row.id),
+      onChainId: row.on_chain_id != null ? Number(row.on_chain_id) : Number(row.id),
       owner: row.owner_address,
       title: row.title,
       category: row.category || 'DEX',
@@ -273,6 +286,7 @@ export async function fetchVesparStateFromSupabase() {
 
     const reports = (rRes.data || []).map((row) => ({
       id: Number(row.id),
+      onChainId: row.on_chain_id != null ? Number(row.on_chain_id) : Number(row.id),
       bountyID: Number(row.bounty_id),
       hacker: row.hacker_address,
       commitHash: row.commit_hash,
@@ -280,6 +294,7 @@ export async function fetchVesparStateFromSupabase() {
       revealedText: row.revealed_text || '',
       paidAmount: Number(row.paid_ugnot || 0),
       paidAmountUsd: Number(row.paid_usd || 0),
+      paidAt: Number(row.paid_at || 0),
       submittedAt: Math.floor(new Date(row.submitted_at).getTime() / 1000) || Math.floor(Date.now() / 1000),
     }))
 
@@ -292,6 +307,8 @@ export async function fetchVesparStateFromSupabase() {
         revealedText: row.revealed_text,
         status: row.status || 'OPEN',
         resolvedPayout: Number(row.resolved_payout_ugnot || 0),
+        priorPaid: Number(row.prior_paid_ugnot || 0),
+        isEscalation: Boolean(row.is_escalation),
         votes: row.votes || {},
       }
     }

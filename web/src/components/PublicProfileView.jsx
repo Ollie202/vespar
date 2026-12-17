@@ -34,9 +34,11 @@ export function PublicProfileView({
   address,
   state,
   gnotPrice,
+  profileVersion = 0,
   onBack,
   onSelectBounty,
 }) {
+  void profileVersion
   const [copied, setCopied] = useState(false)
   const priceUsd = gnotPrice?.priceUsd || 1.0
   const profile = loadProfileMeta(address)

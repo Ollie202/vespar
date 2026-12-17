@@ -77,8 +77,14 @@ export function LeaderboardView({
         : b.earnedUsd - a.earnedUsd || b.paidReports - a.paidReports
     )
 
-  const protocolRows = Object.entries(state.ownerPaidOnTime)
-    .map(([addr, paidOnTime]) => {
+  const protocolOwnerSet = new Set([
+    ...Object.keys(state.ownerPaidOnTime || {}),
+    ...(state.bounties || []).map((b) => b.owner).filter(Boolean),
+  ])
+
+  const protocolRows = Array.from(protocolOwnerSet)
+    .map((addr) => {
+      const paidOnTime = state.ownerPaidOnTime?.[addr] || 0
       const meta = loadProfileMeta(addr)
       const owned = state.bounties.filter((b) => b.owner === addr)
       const locked = owned.reduce((acc, b) => acc + b.lockedAmount, 0)
@@ -88,7 +94,10 @@ export function LeaderboardView({
           ...meta,
           avatarDataUrl: owned[0]?.logoUrl || meta.companyLogoUrl || meta.avatarDataUrl || '',
         },
-        name: meta.displayName || shortenAddr(addr),
+        name:
+          meta.displayName && !meta.displayName.startsWith('Hunter ')
+            ? meta.displayName
+            : owned[0]?.title || shortenAddr(addr),
         handle: meta.handle || '',
         paidOnTime,
         bountyCount: owned.length,
@@ -381,7 +390,14 @@ export function LeaderboardView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/10">
-                  {hunterRows.map((row, idx) => {
+                  {hunterRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-12 px-5 text-center text-xs text-zinc-500">
+                        No paid findings recorded yet — submit the first verified bug report to claim Rank #1.
+                      </td>
+                    </tr>
+                  ) : (
+                  hunterRows.map((row, idx) => {
                     const isMe = connected && row.addr === walletAddr
                     const isMasked = row.isHidden
                     return (
@@ -517,7 +533,8 @@ export function LeaderboardView({
                       </td>
                     </tr>
                     )
-                  })}
+                  })
+                  )}
                 </tbody>
               </table>
             </div>
@@ -536,7 +553,14 @@ export function LeaderboardView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/10">
-                  {protocolRows.map((row, idx) => (
+                  {protocolRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-12 px-5 text-center text-xs text-zinc-500">
+                        No verified protocols listed yet.
+                      </td>
+                    </tr>
+                  ) : (
+                  protocolRows.map((row, idx) => (
                     <tr
                       key={row.addr}
                       onClick={() => row.firstBountyId && onSelectBounty(row.firstBountyId)}
@@ -602,7 +626,8 @@ export function LeaderboardView({
                         </span>
                       </td>
                     </tr>
-                  ))}
+                  ))
+                  )}
                 </tbody>
               </table>
             </div>

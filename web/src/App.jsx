@@ -42,12 +42,14 @@ import {
   fetchLatestOnChainBountyID,
   fetchLatestOnChainReportID,
   fetchLiveGnotPriceUsd,
+  fetchLiveOnChainJudges,
   formatGNOT,
   formatUSD,
   hasAdena,
   hasSavedProfile,
   loadProfileMeta,
   queryOnyxRender,
+  recomputeDerivedMetrics,
   saveProfileMeta,
   sha256Hex,
   shortenAddr,
@@ -102,55 +104,103 @@ export default function App() {
   const walletMenuRef = useRef(null)
   const filterMenuRef = useRef(null)
 
-  // Clear legacy cached profiles once + hydrate Supabase persistence + verify Onyx Testnet realm + poll live GNOT/USD
+  // Clear legacy cached profiles once + live-sync Supabase, Onyx/Mainnet on-chain judges & GNOT/USD
   useEffect(() => {
     clearLegacyProfileCache()
     let cancelled = false
-    queryOnyxRender('').then((md) => {
-      if (!cancelled && md && md.includes('Vespar')) setOnyxLive(true)
-    })
-    fetchVesparStateFromSupabase().then((remote) => {
-      if (cancelled || !remote) return
-      // Hydrate any saved public profiles into localStorage cache so names/avatars render everywhere
-      Object.entries(remote.profiles || {}).forEach(([addr, meta]) => {
-        if (!hasSavedProfile(addr) && meta?.displayName) {
-          saveProfileMeta(addr, meta)
+
+    const syncLiveChain = () => {
+      queryOnyxRender('').then((md) => {
+        if (!cancelled && md && md.includes('Vespar')) setOnyxLive(true)
+      })
+      fetchLiveOnChainJudges().then((liveJudges) => {
+        if (!cancelled && liveJudges && liveJudges.length === 3) {
+          setState((prev) => ({ ...prev, judges: liveJudges }))
         }
       })
-      if (remote.bounties.length === 0 && remote.reports.length === 0) return
-      setState((prev) => {
-        const bountyMap = new Map(prev.bounties.map((b) => [b.id, b]))
-        remote.bounties.forEach((b) => bountyMap.set(b.id, b))
-        const mergedBounties = Array.from(bountyMap.values()).sort((a, b) => b.createdAt - a.createdAt)
+    }
 
-        const reportMap = new Map(prev.reports.map((r) => [r.id, r]))
-        remote.reports.forEach((r) => reportMap.set(r.id, r))
-        const mergedReports = Array.from(reportMap.values()).sort((a, b) => a.id - b.id)
+    const syncFromSupabase = () => {
+      fetchVesparStateFromSupabase().then((remote) => {
+        if (cancelled || !remote) return
 
-        const mergedDisputes = { ...prev.disputes, ...remote.disputes }
-        const maxBountyId = mergedBounties.reduce((m, b) => Math.max(m, b.id), 0)
-        const maxReportId = mergedReports.reduce((m, r) => Math.max(m, r.id), 0)
-
-        return {
-          ...prev,
-          bounties: mergedBounties,
-          reports: mergedReports,
-          disputes: mergedDisputes,
-          nextBountyID: Math.max(prev.nextBountyID, maxBountyId + 1),
-          nextReportID: Math.max(prev.nextReportID, maxReportId + 1),
+        // Always refresh localStorage cache with latest remote profiles so PFP/bio/socials/privacy stay live across devices
+        let profilesUpdated = false
+        Object.entries(remote.profiles || {}).forEach(([addr, meta]) => {
+          if (meta?.displayName) {
+            saveProfileMeta(addr, meta)
+            profilesUpdated = true
+          }
+        })
+        if (profilesUpdated) {
+          setProfileVersion((v) => v + 1)
         }
+
+        if (
+          remote.bounties.length === 0 &&
+          remote.reports.length === 0 &&
+          Object.keys(remote.disputes || {}).length === 0
+        ) {
+          return
+        }
+
+        setState((prev) => {
+          const bountyMap = new Map(prev.bounties.map((b) => [b.id, b]))
+          remote.bounties.forEach((b) => bountyMap.set(b.id, b))
+          const mergedBounties = Array.from(bountyMap.values()).sort(
+            (a, b) => b.createdAt - a.createdAt
+          )
+
+          const reportMap = new Map(prev.reports.map((r) => [r.id, r]))
+          remote.reports.forEach((r) => reportMap.set(r.id, r))
+          const mergedReports = Array.from(reportMap.values()).sort((a, b) => a.id - b.id)
+
+          const mergedDisputes = { ...prev.disputes, ...remote.disputes }
+          const maxBountyId = mergedBounties.reduce((m, b) => Math.max(m, b.id), 0)
+          const maxReportId = mergedReports.reduce((m, r) => Math.max(m, r.id), 0)
+          const baselineOwnerPaid = createInitialDemoState().ownerPaidOnTime
+          const derived = recomputeDerivedMetrics(
+            mergedBounties,
+            mergedReports,
+            mergedDisputes,
+            baselineOwnerPaid
+          )
+
+          return {
+            ...prev,
+            bounties: mergedBounties,
+            reports: mergedReports,
+            disputes: mergedDisputes,
+            hackerEarnings: derived.hackerEarnings,
+            hackerEarningsUsd: derived.hackerEarningsUsd,
+            ownerPaidOnTime: derived.ownerPaidOnTime,
+            nextBountyID: Math.max(prev.nextBountyID, maxBountyId + 1),
+            nextReportID: Math.max(prev.nextReportID, maxReportId + 1),
+          }
+        })
       })
-    })
+    }
+
     const refreshPrice = () => {
       fetchLiveGnotPriceUsd().then((p) => {
         if (!cancelled) setGnotPrice(p)
       })
     }
+
+    syncLiveChain()
+    syncFromSupabase()
     refreshPrice()
-    const intervalId = setInterval(refreshPrice, 5 * 60 * 1000)
+
+    const supabasePollId = setInterval(syncFromSupabase, 15 * 1000)
+    const priceIntervalId = setInterval(refreshPrice, 5 * 60 * 1000)
+    const handleFocus = () => syncFromSupabase()
+    window.addEventListener('focus', handleFocus)
+
     return () => {
       cancelled = true
-      clearInterval(intervalId)
+      clearInterval(supabasePollId)
+      clearInterval(priceIntervalId)
+      window.removeEventListener('focus', handleFocus)
     }
   }, [])
 
@@ -394,6 +444,30 @@ export default function App() {
 
     // Resolve the exact on-chain bounty ID minted by r/vespar so future calls target the real ID
     const liveChainBountyId = await fetchLatestOnChainBountyID().catch(() => null)
+    const assignedId = FEATURE_FLAGS.MAINNET_CLEAN_MODE
+      ? liveChainBountyId || state.nextBountyID
+      : Math.max(state.nextBountyID, liveChainBountyId || 0)
+
+    const newBounty = {
+      id: assignedId,
+      onChainId: liveChainBountyId || assignedId,
+      title,
+      websiteUrl: websiteUrl || '',
+      githubUrl: githubUrl || '',
+      realmTarget: realmTarget || '',
+      category,
+      theme,
+      logoUrl: logoUrl || '',
+      owner: effectiveAddr,
+      rules,
+      severityTiers,
+      lockedAmount,
+      initialAmount: lockedAmount,
+      withdrawRequestedAt: 0,
+      createdAt: Math.floor(Date.now() / 1000),
+      status: 'ACTIVE',
+    }
+    await upsertBountyToSupabase(newBounty)
 
     if (upgradeToOwner || logoUrl) {
       const cleanGithub = (githubUrl || '')
@@ -433,41 +507,18 @@ export default function App() {
           }
 
       saveProfileMeta(effectiveAddr, nextMeta)
-      syncProfileToSupabase(effectiveAddr, nextMeta)
+      await syncProfileToSupabase(effectiveAddr, nextMeta)
       setConnected(true)
       setWalletAddr(effectiveAddr)
       setPendingAuth(null)
       setProfileVersion((v) => v + 1)
     }
 
-    setState((prev) => {
-      const id = prev.nextBountyID
-      const newBounty = {
-        id,
-        onChainId: liveChainBountyId || id,
-        title,
-        websiteUrl: websiteUrl || '',
-        githubUrl: githubUrl || '',
-        realmTarget: realmTarget || '',
-        category,
-        theme,
-        logoUrl: logoUrl || '',
-        owner: effectiveAddr,
-        rules,
-        severityTiers,
-        lockedAmount,
-        initialAmount: lockedAmount,
-        withdrawRequestedAt: 0,
-        createdAt: Math.floor(Date.now() / 1000),
-        status: 'ACTIVE',
-      }
-      upsertBountyToSupabase(newBounty)
-      return {
-        ...prev,
-        nextBountyID: id + 1,
-        bounties: [newBounty, ...prev.bounties],
-      }
-    })
+    setState((prev) => ({
+      ...prev,
+      nextBountyID: Math.max(prev.nextBountyID, assignedId + 1),
+      bounties: [newBounty, ...prev.bounties.filter((b) => b.id !== assignedId)],
+    }))
 
     // Broadcast alert email to all subscribed researchers (includes protocol name + locked $USD/GNOT pool)
     const ownerProfile = effectiveAddr ? loadProfileMeta(effectiveAddr) : null
@@ -540,28 +591,32 @@ export default function App() {
       args: [chainBountyId, commitHash],
     })
     const liveChainReportId = await fetchLatestOnChainReportID(chainBountyId).catch(() => null)
+    const assignedReportId = FEATURE_FLAGS.MAINNET_CLEAN_MODE
+      ? liveChainReportId || state.nextReportID
+      : Math.max(state.nextReportID, liveChainReportId || 0)
+    const newReport = {
+      id: assignedReportId,
+      onChainId: liveChainReportId || assignedReportId,
+      bountyID,
+      hacker: hackerAddr,
+      commitHash,
+      submittedAt: Math.floor(Date.now() / 1000),
+      status: 'COMMITTED',
+      revealedText: '',
+      paidAmount: 0,
+      paidAmountUsd: 0,
+      paidAt: 0,
+    }
+    await upsertReportToSupabase(newReport)
 
     setState((prev) => {
       if (prev.reports.some((r) => r.bountyID === bountyID && r.commitHash === commitHash)) {
         return prev
       }
-      const id = prev.nextReportID
-      const newReport = {
-        id,
-        onChainId: liveChainReportId || id,
-        bountyID,
-        hacker: hackerAddr,
-        commitHash,
-        submittedAt: Math.floor(Date.now() / 1000),
-        status: 'COMMITTED',
-        revealedText: '',
-        paidAmount: 0,
-      }
-      upsertReportToSupabase(newReport)
       return {
         ...prev,
-        nextReportID: id + 1,
-        reports: [...prev.reports, newReport],
+        nextReportID: Math.max(prev.nextReportID, assignedReportId + 1),
+        reports: [...prev.reports.filter((r) => r.id !== assignedReportId), newReport],
       }
     })
   }
@@ -571,6 +626,9 @@ export default function App() {
     const report = state.reports.find((r) => r.id === reportID)
     const bounty = state.bounties.find((b) => b.id === report?.bountyID)
     if (!report || !bounty) throw new Error('Report or bounty not found')
+    if (bounty.owner.toLowerCase() !== walletAddr.toLowerCase()) {
+      throw new Error('Only the bounty owner wallet can approve and release escrow payouts')
+    }
     if (amount <= 0 || amount > bounty.lockedAmount) {
       throw new Error('Payout amount must be positive and within locked escrow balance')
     }
@@ -645,6 +703,9 @@ export default function App() {
       throw new Error('Commit hash mismatch: sha256(reportText + salt) does not match stored commitHash')
     }
     if (!connected || !walletAddr) throw new Error('Connect Adena Wallet to reveal and open mediation')
+    if (report.hacker.toLowerCase() !== walletAddr.toLowerCase()) {
+      throw new Error('Only the submitting researcher wallet can reveal and dispute this report')
+    }
     await executeAdenaCall({
       caller: walletAddr,
       func: 'RevealAndDispute',
@@ -706,6 +767,9 @@ export default function App() {
     const bounty = state.bounties.find((b) => b.id === report?.bountyID)
     if (!dispute || dispute.status !== 'OPEN') throw new Error('Dispute is not open')
     const voter = walletAddr
+    if (!state.judges.some((j) => j.toLowerCase() === voter.toLowerCase())) {
+      throw new Error('Only one of the 3 seated Security Council judges can cast a ruling vote')
+    }
     if (dispute.votes[voter]) throw new Error('This judge has already voted on this dispute')
 
     const priorPaid = dispute.isEscalation ? dispute.priorPaid || 0 : 0
@@ -888,6 +952,10 @@ export default function App() {
   const handleRequestWithdraw = async (bountyID) => {
     if (!connected || !walletAddr) throw new Error('Connect Adena Wallet to request withdrawal')
     const bounty = state.bounties.find((b) => b.id === bountyID)
+    if (!bounty) throw new Error('Bounty not found')
+    if (bounty.owner.toLowerCase() !== walletAddr.toLowerCase()) {
+      throw new Error('Only the bounty owner wallet can initiate the 7-day withdrawal timelock')
+    }
     await executeAdenaCall({
       caller: walletAddr,
       func: 'RequestWithdraw',
@@ -912,6 +980,9 @@ export default function App() {
     const bounty = state.bounties.find((b) => b.id === bountyID)
     if (!bounty || bounty.status !== 'WITHDRAW_PENDING') {
       throw new Error('Withdrawal has not been requested')
+    }
+    if (bounty.owner.toLowerCase() !== walletAddr.toLowerCase()) {
+      throw new Error('Only the bounty owner wallet can execute withdrawal')
     }
     const nowSec = Math.floor(Date.now() / 1000)
     if (nowSec < bounty.withdrawRequestedAt + WITHDRAW_TIMELOCK_SEC) {
@@ -1428,6 +1499,38 @@ export default function App() {
               </div>
 
               {/* 3-Column Sleek Landscape Card Grid */}
+              {filteredBounties.length === 0 ? (
+                <div className="rounded-3xl border border-dashed border-white/15 bg-white/[0.02] p-12 text-center space-y-3">
+                  <div className="text-base font-bold text-white">
+                    {state.bounties.length === 0
+                      ? 'No live bounties launched yet'
+                      : `No bounties match "${filter}"`}
+                  </div>
+                  <p className="text-xs text-zinc-400 max-w-md mx-auto">
+                    {state.bounties.length === 0
+                      ? 'Be the first Gno.land protocol to lock a verified $500+ GNOT security escrow.'
+                      : 'Try switching back to All Bounties to explore open programs.'}
+                  </p>
+                  <div className="pt-1 flex items-center justify-center gap-2">
+                    {filter !== 'All' && (
+                      <button
+                        type="button"
+                        onClick={() => setFilter('All')}
+                        className="px-4 py-2 rounded-full bg-white text-black text-xs font-bold hover:bg-zinc-200 transition cursor-pointer"
+                      >
+                        Show All Bounties
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setCreateModal({ open: true, isProtocolApplication: !isOwner })}
+                      className="px-4 py-2 rounded-full bg-[#E8FF2A] text-black text-xs font-extrabold hover:bg-[#d7ee1a] transition cursor-pointer"
+                    >
+                      Launch a Bounty
+                    </button>
+                  </div>
+                </div>
+              ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
                 {filteredBounties.map((bounty) => {
                   const bReports = state.reports.filter((r) => r.bountyID === bounty.id)
@@ -1506,6 +1609,7 @@ export default function App() {
                   )
                 })}
               </div>
+              )}
             </div>
           </section>
 
@@ -1605,6 +1709,7 @@ export default function App() {
           address={selectedProfileAddr}
           state={state}
           gnotPrice={gnotPrice}
+          profileVersion={profileVersion}
           onBack={() => navigate('leaderboard')}
           onSelectBounty={openBountyPage}
         />

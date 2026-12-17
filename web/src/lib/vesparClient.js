@@ -453,6 +453,54 @@ export async function fetchLatestOnChainReportID(chainBountyID) {
   return Math.max(...matches.map((m) => Number(m[1])))
 }
 
+export async function fetchLiveOnChainJudges() {
+  const md = await queryOnyxRender('judges')
+  if (!md) return null
+  const seats = []
+  for (let i = 1; i <= 3; i++) {
+    const m = md.match(new RegExp(`Judge #${i}\\s*\\|\\s*\`?(g1[a-z0-9]{38})\`?`))
+    if (m?.[1]) seats.push(m[1])
+  }
+  return seats.length === 3 ? seats : null
+}
+
+/**
+ * Deterministically recomputes hackerEarnings, hackerEarningsUsd, and ownerPaidOnTime
+ * directly from merged bounties, reports, and disputes so page reloads and Mainnet
+ * always display 100% live, dynamic Leaderboard, Hacktivity, and Profile stats.
+ */
+export function recomputeDerivedMetrics(bounties, reports, disputes, baselineOwnerPaid = {}) {
+  const hackerEarnings = {}
+  const hackerEarningsUsd = {}
+  const bountyById = new Map(bounties.map((b) => [b.id, b]))
+
+  for (const r of reports) {
+    if (r.paidAmount > 0 && (r.status === 'Paid' || r.status === 'RESOLVED')) {
+      hackerEarnings[r.hacker] = (hackerEarnings[r.hacker] || 0) + r.paidAmount
+      const usdVal =
+        typeof r.paidAmountUsd === 'number' && r.paidAmountUsd > 0
+          ? r.paidAmountUsd
+          : ugnotToUsd(r.paidAmount, DEFAULT_GNOT_USD_PRICE)
+      hackerEarningsUsd[r.hacker] = (hackerEarningsUsd[r.hacker] || 0) + usdVal
+    }
+  }
+
+  const ownerPaidOnTime = FEATURE_FLAGS.MAINNET_CLEAN_MODE ? {} : { ...baselineOwnerPaid }
+  for (const r of reports) {
+    const isDemoSeedReport = !FEATURE_FLAGS.MAINNET_CLEAN_MODE && r.id <= 8
+    if (isDemoSeedReport) continue
+    const b = bountyById.get(r.bountyID)
+    if (!b) continue
+    if (r.status === 'Paid') {
+      ownerPaidOnTime[b.owner] = (ownerPaidOnTime[b.owner] || 0) + 1
+    } else if (r.status === 'RESOLVED' && disputes?.[r.id]?.isEscalation) {
+      // Escalated lowball dispute overturned by judges does NOT earn Paid On Time credit
+    }
+  }
+
+  return { hackerEarnings, hackerEarningsUsd, ownerPaidOnTime }
+}
+
 export async function executeAdenaCall({ caller, func, args = [], send = '' }) {
   if (!hasAdena()) {
     throw new Error('Adena Wallet not available')
