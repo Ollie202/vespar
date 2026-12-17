@@ -1,5 +1,7 @@
-import { MEDIATOR_ADDRESS, NETWORK_CONFIG, TREASURY_ADDRESS } from '../config'
+import { FEATURE_FLAGS, MEDIATOR_ADDRESS, NETWORK_CONFIG, TREASURY_ADDRESS } from '../config'
 
+export const NETWORK_NAME = NETWORK_CONFIG.name
+export const GNOWEB_BASE_URL = NETWORK_CONFIG.gnowebBaseUrl
 export const CHAIN_ID = NETWORK_CONFIG.chainId
 export const RPC_URL = NETWORK_CONFIG.rpcUrl
 export const REALM_PATH = NETWORK_CONFIG.realmPath
@@ -434,6 +436,23 @@ export async function queryOnyxRender(renderPath = '') {
   }
 }
 
+export async function fetchLatestOnChainBountyID() {
+  const md = await queryOnyxRender('')
+  if (!md) return null
+  const matches = [...md.matchAll(/\|\s*#(\d+)\s*\|/g)]
+  if (matches.length === 0) return null
+  return Math.max(...matches.map((m) => Number(m[1])))
+}
+
+export async function fetchLatestOnChainReportID(chainBountyID) {
+  if (!chainBountyID) return null
+  const md = await queryOnyxRender(`bounty/${chainBountyID}`)
+  if (!md) return null
+  const matches = [...md.matchAll(/\|\s*#(\d+)\s*\|/g)]
+  if (matches.length === 0) return null
+  return Math.max(...matches.map((m) => Number(m[1])))
+}
+
 export async function executeAdenaCall({ caller, func, args = [], send = '' }) {
   if (!hasAdena()) {
     throw new Error('Adena Wallet not available')
@@ -525,6 +544,20 @@ export async function executeAdenaCreateBounty({
 
 export function createInitialDemoState() {
   const now = Math.floor(Date.now() / 1000)
+  if (FEATURE_FLAGS.MAINNET_CLEAN_MODE) {
+    return {
+      nextBountyID: 1,
+      nextReportID: 1,
+      judges: [DEMO_ACCOUNTS.judge1, DEMO_ACCOUNTS.judge2, DEMO_ACCOUNTS.judge3],
+      judgeHistory: [],
+      ownerPaidOnTime: {},
+      hackerEarnings: {},
+      hackerEarningsUsd: {},
+      bounties: [],
+      reports: [],
+      disputes: {},
+    }
+  }
   return {
     nextBountyID: 7,
     nextReportID: 9,
@@ -571,6 +604,7 @@ export function createInitialDemoState() {
     bounties: [
       {
         id: 1,
+        onChainId: 1,
         title: 'Kestrel Margin & Lending Vaults',
         category: 'Lending',
         theme: 'emerald',
@@ -591,6 +625,7 @@ export function createInitialDemoState() {
       },
       {
         id: 2,
+        onChainId: 2,
         title: 'AtlasBridge Cross-Chain Relayer',
         category: 'Bridge',
         theme: 'metallic',
@@ -651,6 +686,7 @@ export function createInitialDemoState() {
       },
       {
         id: 5,
+        onChainId: 3,
         title: 'FluxDEX AMM & Router',
         category: 'DEX',
         theme: 'orange',

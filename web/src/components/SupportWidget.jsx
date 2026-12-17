@@ -48,9 +48,33 @@ const INITIAL_AI_MESSAGES = [
   {
     role: 'assistant',
     content:
-      "Hey! I'm Vespar AI. Ask me anything about launching a $500+ GNOT bounty, private SHA-256 bug reports, Adena Wallet, Hacktivity, or disputes. If you ever need a real person, hit **Request Human Review** below.",
+      "Hey! I'm Vespar AI. Ask me anything about launching a $500+ GNOT bounty, private bug reports, Adena Wallet, Hacktivity, or disputes. If you ever need a real person, hit **Request Human Review** below.",
   },
 ]
+
+function renderFormattedText(text = '') {
+  const tokens = String(text).split(/(\*\*[^*]+\*\*|`[^`]+`)/g)
+  return tokens.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return (
+        <strong key={idx} className="font-bold text-white">
+          {part.slice(2, -2)}
+        </strong>
+      )
+    }
+    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+      return (
+        <code
+          key={idx}
+          className="px-1.5 py-0.5 rounded bg-black/50 border border-white/10 font-mono text-[11px] text-[#E8FF2A]"
+        >
+          {part.slice(1, -1)}
+        </code>
+      )
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>
+  })
+}
 
 function formatRoleBadge(role) {
   switch (role) {
@@ -655,7 +679,7 @@ export function SupportWidget({
                           : 'bg-white/[0.06] border border-white/10 text-zinc-200 rounded-bl-md'
                       }`}
                     >
-                      {msg.content}
+                      {msg.role === 'assistant' ? renderFormattedText(msg.content) : msg.content}
                     </div>
                   </div>
                 ))}

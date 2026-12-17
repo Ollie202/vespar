@@ -30,6 +30,7 @@ import {
   DEFAULT_GNOT_USD_PRICE,
   GNOWEB_URL,
   MIN_BOUNTY_USD,
+  NETWORK_NAME,
   REALM_PATH,
   VESPAR_MEDIATOR_ADDRESS,
   WITHDRAW_TIMELOCK_SEC,
@@ -38,6 +39,8 @@ import {
   createInitialDemoState,
   executeAdenaCall,
   executeAdenaCreateBounty,
+  fetchLatestOnChainBountyID,
+  fetchLatestOnChainReportID,
   fetchLiveGnotPriceUsd,
   formatGNOT,
   formatUSD,
@@ -388,6 +391,9 @@ export default function App() {
       platformFeeUgnot: platformFeeUgnot || 0,
     })
 
+    // Resolve the exact on-chain bounty ID minted by r/vespar so future calls target the real ID
+    const liveChainBountyId = await fetchLatestOnChainBountyID().catch(() => null)
+
     if (upgradeToOwner || logoUrl) {
       const cleanGithub = (githubUrl || '')
         .trim()
@@ -437,6 +443,7 @@ export default function App() {
       const id = prev.nextBountyID
       const newBounty = {
         id,
+        onChainId: liveChainBountyId || id,
         title,
         websiteUrl: websiteUrl || '',
         githubUrl: githubUrl || '',
@@ -522,11 +529,13 @@ export default function App() {
       throw new Error('Duplicate commitHash already submitted for this bounty')
     }
 
+    const chainBountyId = bounty.onChainId ?? bountyID
     await executeAdenaCall({
       caller: walletAddr,
       func: 'SubmitHash',
-      args: [bountyID, commitHash],
+      args: [chainBountyId, commitHash],
     })
+    const liveChainReportId = await fetchLatestOnChainReportID(chainBountyId).catch(() => null)
 
     setState((prev) => {
       if (prev.reports.some((r) => r.bountyID === bountyID && r.commitHash === commitHash)) {
@@ -535,6 +544,7 @@ export default function App() {
       const id = prev.nextReportID
       const newReport = {
         id,
+        onChainId: liveChainReportId || id,
         bountyID,
         hacker: hackerAddr,
         commitHash,
@@ -563,7 +573,7 @@ export default function App() {
     await executeAdenaCall({
       caller: walletAddr,
       func: 'ApproveAndPay',
-      args: [reportID, amount],
+      args: [report.onChainId ?? reportID, amount],
     })
     const frozenUsd = ugnotToUsd(amount, priceUsd)
     const updatedBounty = {
@@ -634,7 +644,7 @@ export default function App() {
     await executeAdenaCall({
       caller: walletAddr,
       func: 'RevealAndDispute',
-      args: [reportID, reportText, salt],
+      args: [report.onChainId ?? reportID, reportText, salt],
     })
     const newDispute = {
       reportID,
@@ -708,7 +718,7 @@ export default function App() {
     await executeAdenaCall({
       caller: walletAddr,
       func: 'JudgeVote',
-      args: [reportID, approve, payoutAmount],
+      args: [report.onChainId ?? reportID, approve, payoutAmount],
     })
 
     const updatedVotesPreview = { ...dispute.votes, [voter]: { approve, payoutAmount } }
@@ -822,7 +832,11 @@ export default function App() {
   const handleRequestWithdraw = async (bountyID) => {
     if (!connected || !walletAddr) throw new Error('Connect Adena Wallet to request withdrawal')
     const bounty = state.bounties.find((b) => b.id === bountyID)
-    await executeAdenaCall({ caller: walletAddr, func: 'RequestWithdraw', args: [bountyID] })
+    await executeAdenaCall({
+      caller: walletAddr,
+      func: 'RequestWithdraw',
+      args: [bounty?.onChainId ?? bountyID],
+    })
     const nowSec = Math.floor(Date.now() / 1000)
     if (bounty) {
       upsertBountyToSupabase({ ...bounty, status: 'WITHDRAW_PENDING', withdrawRequestedAt: nowSec })
@@ -853,7 +867,11 @@ export default function App() {
     if (openDisp) {
       throw new Error('Cannot withdraw while an active dispute exists for this bounty')
     }
-    await executeAdenaCall({ caller: walletAddr, func: 'ExecuteWithdraw', args: [bountyID] })
+    await executeAdenaCall({
+      caller: walletAddr,
+      func: 'ExecuteWithdraw',
+      args: [bounty.onChainId ?? bountyID],
+    })
     upsertBountyToSupabase({ ...bounty, lockedAmount: 0, status: 'CLOSED' })
     setState((prev) => ({
       ...prev,
@@ -1444,7 +1462,7 @@ export default function App() {
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white/[0.06] hover:bg-white/12 border border-white/12 text-xs font-semibold text-zinc-200 transition self-start sm:self-auto"
                 >
                   {onyxLive && <span className="w-2 h-2 rounded-full bg-emerald-400" />}
-                  Inspect on Onyx ({REALM_PATH.split('/').slice(-1)[0]}) <ExternalLink className="w-3.5 h-3.5" />
+                  Inspect on {NETWORK_NAME} ({REALM_PATH.split('/').slice(-1)[0]}) <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               </div>
 

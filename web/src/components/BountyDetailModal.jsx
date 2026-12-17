@@ -26,6 +26,7 @@ import {
 } from 'lucide-react'
 import {
   DEMO_ACCOUNTS,
+  GNOWEB_BASE_URL,
   UGNOT_PER_GNOT,
   WITHDRAW_TIMELOCK_SEC,
   formatGNOT,
@@ -59,9 +60,9 @@ function realmPathToUrl(realmPath = '') {
   const clean = realmPath.trim().replace(/^https?:\/\//, '')
   if (!clean) return ''
   if (clean.startsWith('gno.land/')) {
-    return `https://onyx.testnets.gno.land/${clean.slice('gno.land/'.length)}`
+    return `${GNOWEB_BASE_URL}/${clean.slice('gno.land/'.length)}`
   }
-  return `https://onyx.testnets.gno.land/${clean.replace(/^\/+/, '')}`
+  return `${GNOWEB_BASE_URL}/${clean.replace(/^\/+/, '')}`
 }
 
 export function BountyDetailModal({
