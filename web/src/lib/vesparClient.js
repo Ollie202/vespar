@@ -1,10 +1,11 @@
-import { NETWORK_CONFIG } from '../config'
+import { NETWORK_CONFIG, TREASURY_ADDRESS } from '../config'
 
 export const CHAIN_ID = NETWORK_CONFIG.chainId
 export const RPC_URL = NETWORK_CONFIG.rpcUrl
 export const REALM_PATH = NETWORK_CONFIG.realmPath
 export const PACKAGE_PATH = NETWORK_CONFIG.packagePath
 export const GNOWEB_URL = NETWORK_CONFIG.gnowebRealmUrl
+export const VESPAR_TREASURY_ADDRESS = TREASURY_ADDRESS
 export const VESPAR_X_URL = 'https://x.com/vespar_escrow'
 export const VESPAR_GITHUB_URL = 'https://github.com/Ollie202/vespar'
 export const UGNOT_PER_GNOT = 1_000_000
@@ -418,9 +419,27 @@ export async function queryOnyxRender(renderPath = '') {
   }
 }
 
+export function createFreshSandboxProtocolAddress() {
+  const alphabet = '023456789acdefghjklmnpqrstuvwxyz'
+  const bytes = new Uint8Array(32)
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes)
+  } else {
+    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256)
+  }
+  let suffix = ''
+  for (let i = 0; i < bytes.length; i++) {
+    suffix += alphabet[bytes[i] % alphabet.length]
+  }
+  return `g1proto${suffix}`
+}
+
 export async function executeAdenaCall({ caller, func, args = [], send = '' }) {
   if (!hasAdena()) {
     throw new Error('Adena Wallet not available')
+  }
+  if (!caller) {
+    throw new Error('Connected Gno wallet address is required to sign transactions')
   }
   const msg = {
     type: '/vm.m_call',
@@ -435,11 +454,71 @@ export async function executeAdenaCall({ caller, func, args = [], send = '' }) {
   const res = await window.adena.DoContract({
     messages: [msg],
     gasFee: 1000000,
-    gasWanted: 10000000,
+    gasWanted: 12000000,
     memo: `Vespar: ${func}`,
   })
   if (res?.status !== 'success') {
     throw new Error(res?.message || `Transaction ${func} rejected`)
+  }
+  return res
+}
+
+/**
+ * Atomic 2-message Adena transaction for CreateBounty:
+ *  1) Locks 100% of the Bounty Escrow Pool (lockedAmount ugnot) into r/vespar non-custodial escrow.
+ *  2) Routes the flat 2.5% Vespar platform fee (platformFeeUgnot) directly to VESPAR_TREASURY_ADDRESS.
+ */
+export async function executeAdenaCreateBounty({
+  caller,
+  title,
+  rules,
+  severityTiers,
+  lockedAmount,
+  platformFeeUgnot = 0,
+}) {
+  if (!hasAdena()) {
+    throw new Error('Adena Wallet not available')
+  }
+  if (!caller) {
+    throw new Error('Connect Adena Wallet before locking GNOT in escrow')
+  }
+  if (!Number.isFinite(lockedAmount) || lockedAmount <= 0) {
+    throw new Error('Escrow lock amount must be a positive integer in ugnot')
+  }
+
+  const messages = [
+    {
+      type: '/vm.m_call',
+      value: {
+        caller,
+        send: `${Math.round(lockedAmount)}ugnot`,
+        pkg_path: REALM_PATH,
+        func: 'CreateBounty',
+        args: [String(title), String(rules), String(severityTiers)],
+      },
+    },
+  ]
+
+  const roundedFee = Math.round(platformFeeUgnot || 0)
+  if (roundedFee > 0 && VESPAR_TREASURY_ADDRESS && VESPAR_TREASURY_ADDRESS !== caller) {
+    messages.push({
+      type: '/bank.MsgSend',
+      value: {
+        from_address: caller,
+        to_address: VESPAR_TREASURY_ADDRESS,
+        amount: `${roundedFee}ugnot`,
+      },
+    })
+  }
+
+  const res = await window.adena.DoContract({
+    messages,
+    gasFee: 1500000,
+    gasWanted: 15000000,
+    memo: `Vespar Escrow: ${title}`,
+  })
+  if (res?.status !== 'success') {
+    throw new Error(res?.message || 'Escrow lock transaction rejected in Adena')
   }
   return res
 }

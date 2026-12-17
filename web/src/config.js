@@ -1,6 +1,8 @@
 // Vespar Network & Contract Configuration — Onyx Testnet (onyx-1)
 
 export const DEPLOYER_ADDRESS = 'g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz'
+// Vespar Treasury wallet where the flat 2.5% platform fee is routed atomically on bounty creation
+export const TREASURY_ADDRESS = import.meta.env.VITE_TREASURY_ADDRESS || DEPLOYER_ADDRESS
 
 export const NETWORK_CONFIG = {
   name: 'Onyx Testnet',

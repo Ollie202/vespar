@@ -211,21 +211,13 @@ export function ProfilePage({
               >
                 <Pencil className="w-3.5 h-3.5" /> Edit Profile
               </button>
-              {isOwner ? (
+              {isOwner && (
                 <button
                   type="button"
                   onClick={onOpenCreateBounty}
                   className="px-4 py-2 rounded-full bg-[#E8FF2A] hover:bg-[#d7ee1a] text-xs font-bold text-black inline-flex items-center gap-1.5 transition cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" /> Launch Bounty
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={onApplyProtocolOwner}
-                  className="px-4 py-2 rounded-full bg-[#E8FF2A] hover:bg-[#d7ee1a] text-xs font-bold text-black inline-flex items-center gap-1.5 transition cursor-pointer"
-                >
-                  <Building2 className="w-3.5 h-3.5" /> Apply as Protocol Owner
                 </button>
               )}
               <button
@@ -468,13 +460,19 @@ export function ProfilePage({
                 <div className="md:col-span-2 rounded-3xl border border-dashed border-white/15 p-10 text-center">
                   <ShieldCheck className="w-8 h-8 text-zinc-600 mx-auto mb-2" />
                   <p className="text-sm font-semibold text-zinc-300">No bounties created by this address yet.</p>
-                  <button
-                    type="button"
-                    onClick={isOwner ? onOpenCreateBounty : onApplyProtocolOwner}
-                    className="mt-4 px-5 py-2 rounded-full bg-[#E8FF2A] text-black text-xs font-bold cursor-pointer"
-                  >
-                    {isOwner ? 'Launch a Bounty' : 'Apply as Protocol Owner ($500 min)'}
-                  </button>
+                  {isOwner ? (
+                    <button
+                      type="button"
+                      onClick={onOpenCreateBounty}
+                      className="mt-4 px-5 py-2 rounded-full bg-[#E8FF2A] text-black text-xs font-bold cursor-pointer"
+                    >
+                      Launch a Bounty
+                    </button>
+                  ) : (
+                    <p className="mt-2 text-xs text-zinc-500">
+                      To run a bug bounty program, connect a dedicated protocol wallet and choose &quot;Apply as a Protocol Owner&quot; at signup.
+                    </p>
+                  )}
                 </div>
               ) : (
                 myBounties.map((b) => (

@@ -475,19 +475,22 @@ export function ProfileSetupModal({
           </div>
         </form>
 
-        {/* Apply as Protocol Owner CTA underneath */}
-        {onApplyProtocolOwner && initialProfile?.role !== 'owner' && (
-          <div className="mt-5 pt-4 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-xs text-zinc-400">
-              <Building2 className="w-4 h-4 text-zinc-300 shrink-0" />
-              <span>Running a protocol on Gno.land?</span>
+        {/* Apply as Protocol Owner CTA — shown ONLY during first-time signup as a clean emerald button */}
+        {isFirstTime && onApplyProtocolOwner && (
+          <div className="mt-5 pt-4 border-t border-white/10 space-y-2.5">
+            <div className="text-[11px] text-zinc-400">
+              Launching a bug bounty for your Gno.land protocol? Start a dedicated protocol account instead:
             </div>
             <button
               type="button"
               onClick={onApplyProtocolOwner}
-              className="inline-flex items-center gap-1 text-xs font-bold text-white hover:text-[#E8FF2A] transition cursor-pointer"
+              className="w-full py-2.5 px-4 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-300 text-xs font-bold flex items-center justify-between transition cursor-pointer"
             >
-              Apply as a Protocol Owner <ArrowRight className="w-3.5 h-3.5" />
+              <span className="inline-flex items-center gap-2">
+                <Building2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                Apply as a Protocol Owner
+              </span>
+              <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
         )}

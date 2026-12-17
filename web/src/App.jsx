@@ -33,8 +33,10 @@ import {
   WITHDRAW_TIMELOCK_SEC,
   clearLegacyProfileCache,
   connectAdenaWallet,
+  createFreshSandboxProtocolAddress,
   createInitialDemoState,
   executeAdenaCall,
+  executeAdenaCreateBounty,
   fetchLiveGnotPriceUsd,
   formatGNOT,
   formatUSD,
@@ -329,6 +331,14 @@ export default function App() {
   const openProtocolOwnerApplication = () => {
     setProfileModal({ open: false, isFirstTime: false })
     setWalletMenuOpen(false)
+    // Start a brand-new professional protocol profile (in Sandbox mode, assign a fresh protocol wallet)
+    if (!connected) {
+      if (pendingAuth?.mode === 'adena') {
+        setPendingAuth(pendingAuth)
+      } else {
+        setPendingAuth({ addr: createFreshSandboxProtocolAddress(), mode: 'demo' })
+      }
+    }
     setCreateModal({ open: true, isProtocolApplication: true })
   }
 
@@ -355,63 +365,70 @@ export default function App() {
     platformFeeUgnot,
     upgradeToOwner,
   }) => {
-    const totalSend = lockedAmount + (platformFeeUgnot || 0)
-    if (connected && walletMode === 'adena') {
-      await executeAdenaCall({
-        caller: walletAddr,
-        func: 'CreateBounty',
-        args: [title, rules, severityTiers],
-        send: `${totalSend}ugnot`,
+    if (!Number.isFinite(lockedAmount) || lockedAmount <= 0) {
+      throw new Error('Escrow lock amount must be greater than 0')
+    }
+
+    const effectiveMode = pendingAuth?.mode || (connected ? walletMode : 'demo')
+    const effectiveAddr =
+      pendingAuth?.addr ||
+      (connected ? walletAddr : upgradeToOwner ? createFreshSandboxProtocolAddress() : DEMO_ACCOUNTS.owner)
+
+    if (effectiveMode === 'adena') {
+      await executeAdenaCreateBounty({
+        caller: effectiveAddr,
+        title,
+        rules,
+        severityTiers,
+        lockedAmount,
+        platformFeeUgnot: platformFeeUgnot || 0,
       })
     }
 
-    const effectiveAddr = pendingAuth?.addr || (connected ? walletAddr : '')
     if (effectiveAddr && (upgradeToOwner || logoUrl)) {
-      const prevMeta = loadProfileMeta(effectiveAddr)
-      const nextMeta = {
-        ...prevMeta,
-        role: 'owner',
-        companyLogoUrl: logoUrl || prevMeta.companyLogoUrl,
-        displayName: prevMeta.displayName || title,
-      }
+      const cleanGithub = (githubUrl || '')
+        .trim()
+        .replace(/^https?:\/\/(www\.)?github\.com\//i, '')
+        .split('/')[0]
+      const cleanHandle =
+        '@' +
+        title
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9_]/g, '')
+          .slice(0, 18)
+
+      const nextMeta = upgradeToOwner
+        ? {
+            displayName: title.trim(),
+            handle: cleanHandle,
+            role: 'owner',
+            bio: rules.trim().slice(0, 180),
+            portfolioUrl: websiteUrl || '',
+            github: cleanGithub || '',
+            githubConnected: Boolean(cleanGithub),
+            xHandle: '',
+            xConnected: false,
+            avatarDataUrl: logoUrl || '',
+            companyLogoUrl: logoUrl || '',
+            hideFromLeaderboard: false,
+            hideFromHacktivity: false,
+          }
+        : {
+            ...loadProfileMeta(effectiveAddr),
+            role: 'owner',
+            companyLogoUrl: logoUrl || loadProfileMeta(effectiveAddr).companyLogoUrl,
+            avatarDataUrl: logoUrl || loadProfileMeta(effectiveAddr).avatarDataUrl,
+            displayName: loadProfileMeta(effectiveAddr).displayName || title.trim(),
+          }
+
       saveProfileMeta(effectiveAddr, nextMeta)
       syncProfileToSupabase(effectiveAddr, nextMeta)
-      if (pendingAuth) {
-        setConnected(true)
-        setWalletMode(pendingAuth.mode)
-        setWalletAddr(pendingAuth.addr)
-        setPendingAuth(null)
-      }
+      setConnected(true)
+      setWalletMode(effectiveMode)
+      setWalletAddr(effectiveAddr)
+      setPendingAuth(null)
       setProfileVersion((v) => v + 1)
-    }
-
-    const updatedVotesPreview = { ...dispute.votes, [voter]: { approve, payoutAmount } }
-    const previewApprovals = Object.values(updatedVotesPreview).filter((v) => v.approve).length
-    const previewRejections = Object.values(updatedVotesPreview).filter((v) => !v.approve).length
-    if (previewApprovals >= 2) {
-      const deltaUsd = ugnotToUsd(additionalPayout, priceUsd)
-      upsertBountyToSupabase({
-        ...bounty,
-        lockedAmount: bounty.lockedAmount - additionalPayout,
-        status: bounty.lockedAmount - additionalPayout === 0 ? 'CLOSED' : bounty.status,
-      })
-      upsertReportToSupabase({
-        ...report,
-        status: 'RESOLVED',
-        paidAmount: priorPaid + additionalPayout,
-        paidAmountUsd: (report.paidAmountUsd || 0) + deltaUsd,
-      })
-      upsertDisputeToSupabase({
-        ...dispute,
-        votes: updatedVotesPreview,
-        status: 'RESOLVED',
-        resolvedPayout: additionalPayout,
-      })
-    } else if (previewRejections >= 2) {
-      upsertReportToSupabase({ ...report, status: dispute.isEscalation ? 'Paid' : 'REJECTED' })
-      upsertDisputeToSupabase({ ...dispute, votes: updatedVotesPreview, status: 'REJECTED' })
-    } else {
-      upsertDisputeToSupabase({ ...dispute, votes: updatedVotesPreview })
     }
 
     setState((prev) => {
@@ -425,7 +442,7 @@ export default function App() {
         category,
         theme,
         logoUrl: logoUrl || '',
-        owner: activeCallerAddr,
+        owner: effectiveAddr,
         rules,
         severityTiers,
         lockedAmount,
@@ -465,13 +482,20 @@ export default function App() {
 
     showToast(
       upgradeToOwner
-        ? `Protocol verified! "${title}" live with ${formatUSD(ugnotToUsd(lockedAmount, priceUsd))} locked`
+        ? `Protocol profile created! "${title}" live with ${formatUSD(ugnotToUsd(lockedAmount, priceUsd))} locked`
         : `Bounty "${title}" live with ${formatUSD(ugnotToUsd(lockedAmount, priceUsd))} locked`
     )
   }
 
   const handleSubmitHash = async (bountyID, commitHash) => {
+    const bounty = state.bounties.find((b) => b.id === bountyID)
+    if (!bounty) throw new Error('Bounty not found')
+    if (bounty.status === 'CLOSED') throw new Error('Bounty is closed')
+
     const hackerAddr = connected ? walletAddr : DEMO_ACCOUNTS.hacker
+    if (hackerAddr === bounty.owner) {
+      throw new Error('Bounty owner cannot submit a report to their own bounty')
+    }
     const slotStatus = computeSubmissionSlots(hackerAddr, state.reports)
     if (slotStatus.slotsLeft <= 0) {
       throw new Error(
@@ -481,7 +505,7 @@ export default function App() {
     const trust = computeTrustScore({
       connected,
       profile: currentProfile,
-      validPaidCount: slotStatus.validPaid,
+      validPaidCount: connected ? slotStatus.validPaid : 0,
     })
     if (trust.isBlocked) {
       throw new Error(
@@ -499,34 +523,6 @@ export default function App() {
         func: 'SubmitHash',
         args: [bountyID, commitHash],
       })
-    }
-    const updatedVotesPreview = { ...dispute.votes, [voter]: { approve, payoutAmount } }
-    const previewApprovals = Object.values(updatedVotesPreview).filter((v) => v.approve).length
-    const previewRejections = Object.values(updatedVotesPreview).filter((v) => !v.approve).length
-    if (previewApprovals >= 2) {
-      const deltaUsd = ugnotToUsd(additionalPayout, priceUsd)
-      upsertBountyToSupabase({
-        ...bounty,
-        lockedAmount: bounty.lockedAmount - additionalPayout,
-        status: bounty.lockedAmount - additionalPayout === 0 ? 'CLOSED' : bounty.status,
-      })
-      upsertReportToSupabase({
-        ...report,
-        status: 'RESOLVED',
-        paidAmount: priorPaid + additionalPayout,
-        paidAmountUsd: (report.paidAmountUsd || 0) + deltaUsd,
-      })
-      upsertDisputeToSupabase({
-        ...dispute,
-        votes: updatedVotesPreview,
-        status: 'RESOLVED',
-        resolvedPayout: additionalPayout,
-      })
-    } else if (previewRejections >= 2) {
-      upsertReportToSupabase({ ...report, status: dispute.isEscalation ? 'Paid' : 'REJECTED' })
-      upsertDisputeToSupabase({ ...dispute, votes: updatedVotesPreview, status: 'REJECTED' })
-    } else {
-      upsertDisputeToSupabase({ ...dispute, votes: updatedVotesPreview })
     }
 
     setState((prev) => {
