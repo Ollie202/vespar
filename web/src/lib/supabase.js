@@ -134,6 +134,89 @@ export async function upsertDisputeToSupabase(dispute) {
   }
 }
 
+export function normalizeHandle(displayName = '') {
+  const slug = String(displayName || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_]/g, '')
+    .slice(0, 18)
+  return slug ? `@${slug}` : ''
+}
+
+const RESERVED_HANDLES = new Map([
+  ['@0xkestrel', 'g1qy5pzlu4j34cxkc06mzc7e29qq3x043pmpw4wu'],
+  ['@vespera', 'g1k9v4m8x2n7p5q3r8t1w6y4z2a9c5e7h3j8m2n4'],
+  ['@vesperasec', 'g1k9v4m8x2n7p5q3r8t1w6y4z2a9c5e7h3j8m2n4'],
+  ['@nullbyte', 'g1x7c3v5b9n2m4k6j8h1g3f5d7s9a2p4o6i8u1y3'],
+  ['@nullbyte_gno', 'g1x7c3v5b9n2m4k6j8h1g3f5d7s9a2p4o6i8u1y3'],
+  ['@ciphervalkyrie', 'g1v9l4k7r2y5c8p3h6n1m4q7w2z5x8b3d6f9j2t5'],
+  ['@zerodaygno', 'g1z0d4y7g2n5o8s3e6c1r4u7t2y5w8h3i6t9e2h5'],
+  ['@zeroday_gno', 'g1z0d4y7g2n5o8s3e6c1r4u7t2y5w8h3i6t9e2h5'],
+  ['@fluxlabs', 'g147re0s6qu3pa0j3fvr5dwen3cn6hxa4l2e3f3r'],
+  ['@fluxlabssecurity', 'g147re0s6qu3pa0j3fvr5dwen3cn6hxa4l2e3f3r'],
+  ['@kestrelfi', 'g1z8x6c4v2b9n7m5k3j1h8g6f4d2s9a7p5o3i1u9'],
+  ['@kestrelfinance', 'g1z8x6c4v2b9n7m5k3j1h8g6f4d2s9a7p5o3i1u9'],
+  ['@atlasbridge', 'g1a8t4l2s6b9r3d5g7e1x4c2v8n6m0p3q5w7y9k2'],
+  ['@meridianliquid', 'g1m3r7d9n2l5q8s4t6k1p9v3w5x7z2c4b6n8h0f4'],
+  ['@agoradao', 'g1g9r2d4o6t8r3s5u7y1p2w4q6e8r0t2y4u6i8o0'],
+  ['@aegissafe', 'g1e7g5s3m1l9t7s5g3w1l9t7k5y3p1r9n7b5v3c1'],
+  ['@vespar', 'reserved'],
+  ['@admin', 'reserved'],
+])
+
+export async function checkUsernameAvailability(displayName, currentAddress = '') {
+  const handle = normalizeHandle(displayName)
+  if (!handle || handle.length < 3) {
+    return { available: false, handle, reason: 'Name must have at least 2 letters or numbers.' }
+  }
+
+  // 1. Check built-in showcase / reserved handles
+  const reservedOwner = RESERVED_HANDLES.get(handle)
+  if (reservedOwner && reservedOwner !== currentAddress) {
+    return { available: false, handle, reason: `${handle} is already taken.` }
+  }
+
+  // 2. Check other locally cached wallet profiles on this browser
+  if (typeof window !== 'undefined') {
+    try {
+      for (let i = 0; i < window.localStorage.length; i++) {
+        const k = window.localStorage.key(i)
+        if (!k || !k.startsWith('vespar_profile_v1_')) continue
+        const ownerAddr = k.slice('vespar_profile_v1_'.length)
+        if (ownerAddr === currentAddress) continue
+        const parsed = JSON.parse(window.localStorage.getItem(k) || '{}')
+        const existingHandle = (parsed.handle || normalizeHandle(parsed.displayName || '')).toLowerCase()
+        if (existingHandle && existingHandle === handle) {
+          return { available: false, handle, reason: `${handle} is already taken.` }
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  // 3. Check live Supabase profiles table (case-insensitive)
+  if (supabase) {
+    try {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('wallet_address, handle')
+        .ilike('handle', handle)
+        .limit(3)
+      if (!error && Array.isArray(data)) {
+        const takenByOther = data.some((row) => row.wallet_address !== currentAddress)
+        if (takenByOther) {
+          return { available: false, handle, reason: `${handle} is already taken.` }
+        }
+      }
+    } catch {
+      // non-blocking fallback if offline
+    }
+  }
+
+  return { available: true, handle, reason: '' }
+}
+
 export async function subscribeAlertEmail(email) {
   if (!supabase || !email) return
   try {

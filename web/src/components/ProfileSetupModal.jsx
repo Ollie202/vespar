@@ -1,5 +1,6 @@
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
+  AlertCircle,
   ArrowRight,
   Building2,
   Camera,
@@ -7,6 +8,7 @@ import {
   EyeOff,
   Github,
   Globe,
+  Loader2,
   Pencil,
   ShieldCheck,
   Trash2,
@@ -15,6 +17,7 @@ import {
 } from 'lucide-react'
 import { shortenAddr } from '../lib/vesparClient'
 import { computeTrustScore } from '../lib/trustScore'
+import { checkUsernameAvailability, normalizeHandle } from '../lib/supabase'
 
 function XIcon({ className = 'w-3.5 h-3.5' }) {
   return (
@@ -84,8 +87,33 @@ export function ProfileSetupModal({
   const [hideFromLeaderboard, setHideFromLeaderboard] = useState(
     isFirstTime ? false : Boolean(initialProfile?.hideFromLeaderboard)
   )
+  const [nameStatus, setNameStatus] = useState({ state: 'idle', handle: '', reason: '' })
   const [error, setError] = useState('')
   const fileRef = useRef(null)
+
+  useEffect(() => {
+    const trimmed = displayName.trim()
+    if (!trimmed) {
+      setNameStatus({ state: 'idle', handle: '', reason: '' })
+      return
+    }
+    const handle = normalizeHandle(trimmed)
+    setNameStatus({ state: 'checking', handle, reason: '' })
+    let alive = true
+    const timer = setTimeout(async () => {
+      const res = await checkUsernameAvailability(trimmed, address)
+      if (!alive) return
+      setNameStatus({
+        state: res.available ? 'available' : 'taken',
+        handle: res.handle,
+        reason: res.reason,
+      })
+    }, 250)
+    return () => {
+      alive = false
+      clearTimeout(timer)
+    }
+  }, [displayName, address])
 
   const handleFileChange = (e) => {
     const file = e.target.files?.[0]
@@ -104,7 +132,7 @@ export function ProfileSetupModal({
     reader.readAsDataURL(file)
   }
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
     const trimmed = displayName.trim()
     if (!trimmed) {
@@ -112,7 +140,14 @@ export function ProfileSetupModal({
       return
     }
 
-    const cleanHandle = '@' + trimmed.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 16)
+    const check = await checkUsernameAvailability(trimmed, address)
+    if (!check.available) {
+      setNameStatus({ state: 'taken', handle: check.handle, reason: check.reason })
+      setError(check.reason || 'That username is already taken. Choose another one.')
+      return
+    }
+
+    const cleanHandle = check.handle
     const cleanUrl = portfolioUrl.trim()
       ? portfolioUrl.trim().startsWith('http')
         ? portfolioUrl.trim()
@@ -229,10 +264,37 @@ export function ProfileSetupModal({
               type="text"
               autoFocus
               value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              placeholder="e.g. 0xKestrel"
-              className="w-full h-11 px-4 rounded-xl bg-white/[0.04] border border-white/15 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#E8FF2A]"
+              onChange={(e) => {
+                setDisplayName(e.target.value)
+                setError('')
+              }}
+              placeholder="e.g. 0xCipher"
+              className={`w-full h-11 px-4 rounded-xl bg-white/[0.04] border text-sm text-white placeholder:text-zinc-500 focus:outline-none transition ${
+                nameStatus.state === 'taken'
+                  ? 'border-red-500/60 focus:border-red-400'
+                  : nameStatus.state === 'available'
+                    ? 'border-emerald-500/40 focus:border-[#E8FF2A]'
+                    : 'border-white/15 focus:border-[#E8FF2A]'
+              }`}
             />
+            {nameStatus.state === 'checking' && (
+              <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-zinc-400">
+                <Loader2 className="w-3 h-3 animate-spin" />
+                Checking availability for <span className="font-mono text-zinc-200">{nameStatus.handle}</span>...
+              </div>
+            )}
+            {nameStatus.state === 'available' && (
+              <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-emerald-400 font-medium">
+                <Check className="w-3 h-3" />
+                <span className="font-mono">{nameStatus.handle}</span> is available
+              </div>
+            )}
+            {nameStatus.state === 'taken' && (
+              <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-red-400 font-medium">
+                <AlertCircle className="w-3 h-3" />
+                {nameStatus.reason}
+              </div>
+            )}
           </div>
 
           {/* Bio */}
@@ -382,7 +444,8 @@ export function ProfileSetupModal({
             </button>
             <button
               type="submit"
-              className="px-6 py-2.5 rounded-full bg-[#E8FF2A] text-black text-xs font-bold hover:bg-[#d7ee1a] transition cursor-pointer"
+              disabled={nameStatus.state === 'taken' || nameStatus.state === 'checking'}
+              className="px-6 py-2.5 rounded-full bg-[#E8FF2A] text-black text-xs font-bold hover:bg-[#d7ee1a] disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
             >
               {isFirstTime ? 'Sign Up as Bug Hunter' : 'Save Changes'}
             </button>
