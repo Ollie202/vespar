@@ -320,3 +320,168 @@ export async function fetchVesparStateFromSupabase() {
     return null
   }
 }
+
+// --- Support Tickets, 3-Way Mediation Rooms & AI Assistant ---
+
+export async function askVesparSupportAI(messages, context = {}) {
+  const res = await fetch('/api/support', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messages, context }),
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok || !data?.ok) {
+    throw new Error(data?.error || `Support assistant error (HTTP ${res.status})`)
+  }
+  return data
+}
+
+export async function fetchSupportTickets(walletAddr, isMediator = false) {
+  if (!supabase) return []
+  try {
+    let query = supabase
+      .from('support_tickets')
+      .select('*')
+      .order('updated_at', { ascending: false })
+      .limit(50)
+
+    if (!isMediator) {
+      if (!walletAddr) return []
+      query = query.or(
+        `created_by.eq.${walletAddr},hunter_address.eq.${walletAddr},protocol_address.eq.${walletAddr}`
+      )
+    }
+
+    const { data, error } = await query
+    if (error) {
+      console.warn('Supabase fetchSupportTickets:', error.message)
+      return []
+    }
+    return data || []
+  } catch {
+    return []
+  }
+}
+
+export async function findMediationTicketForReport(reportId) {
+  if (!supabase || !reportId) return null
+  try {
+    const { data, error } = await supabase
+      .from('support_tickets')
+      .select('*')
+      .eq('type', 'mediation')
+      .eq('report_id', Number(reportId))
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    if (error) return null
+    return data || null
+  } catch {
+    return null
+  }
+}
+
+export async function fetchTicketMessages(ticketId) {
+  if (!supabase || !ticketId) return []
+  try {
+    const { data, error } = await supabase
+      .from('support_messages')
+      .select('*')
+      .eq('ticket_id', Number(ticketId))
+      .order('created_at', { ascending: true })
+    if (error) return []
+    return data || []
+  } catch {
+    return []
+  }
+}
+
+export async function createSupportTicket({
+  type = 'human_support',
+  subject,
+  createdBy,
+  hunterAddress = '',
+  protocolAddress = '',
+  bountyId = null,
+  reportId = null,
+  initialMessage = '',
+  senderRole = 'user',
+  senderName = '',
+}) {
+  if (!supabase) {
+    throw new Error('Supabase is not configured — cannot create persistent support ticket.')
+  }
+  const nowIso = new Date().toISOString()
+  const { data: ticket, error } = await supabase
+    .from('support_tickets')
+    .insert({
+      type,
+      status: 'OPEN',
+      subject: String(subject || 'Support Request').slice(0, 140),
+      created_by: createdBy || 'guest',
+      hunter_address: hunterAddress || '',
+      protocol_address: protocolAddress || '',
+      bounty_id: bountyId ? Number(bountyId) : null,
+      report_id: reportId ? Number(reportId) : null,
+      updated_at: nowIso,
+    })
+    .select('*')
+    .single()
+
+  if (error || !ticket) {
+    throw new Error(error?.message || 'Failed to create support ticket')
+  }
+
+  if (initialMessage && initialMessage.trim()) {
+    await supabase.from('support_messages').insert({
+      ticket_id: ticket.id,
+      sender_address: createdBy || 'guest',
+      sender_role: senderRole,
+      sender_name: senderName || 'User',
+      body: initialMessage.trim(),
+    })
+  }
+
+  return ticket
+}
+
+export async function sendSupportMessage(
+  ticketId,
+  { senderAddress, senderRole = 'user', senderName = 'User', body }
+) {
+  if (!supabase || !ticketId || !body?.trim()) {
+    throw new Error('Message cannot be empty')
+  }
+  const { data, error } = await supabase
+    .from('support_messages')
+    .insert({
+      ticket_id: Number(ticketId),
+      sender_address: senderAddress || 'guest',
+      sender_role: senderRole,
+      sender_name: senderName || 'User',
+      body: body.trim(),
+    })
+    .select('*')
+    .single()
+
+  if (error) throw new Error(error.message || 'Failed to send message')
+
+  await supabase
+    .from('support_tickets')
+    .update({ updated_at: new Date().toISOString() })
+    .eq('id', Number(ticketId))
+
+  return data
+}
+
+export async function updateSupportTicketStatus(ticketId, status) {
+  if (!supabase || !ticketId) return null
+  const { data, error } = await supabase
+    .from('support_tickets')
+    .update({ status, updated_at: new Date().toISOString() })
+    .eq('id', Number(ticketId))
+    .select('*')
+    .single()
+  if (error) throw new Error(error.message || 'Failed to update ticket status')
+  return data
+}

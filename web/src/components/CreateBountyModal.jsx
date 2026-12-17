@@ -70,22 +70,25 @@ export function CreateBountyModal({
   const activePolicy = PAYOUT_POLICIES.find((p) => p.id === policyId) || PAYOUT_POLICIES[0]
   const activeTheme = BANNER_THEMES.find((t) => t.id === theme) || BANNER_THEMES[0]
 
-  const criticalUsd =
-    customTiers?.critical != null
-      ? customTiers.critical
-      : Math.round((parsedUsd * activePolicy.ratios.critical) / 100)
-  const highUsd =
-    customTiers?.high != null
-      ? customTiers.high
-      : Math.round((parsedUsd * activePolicy.ratios.high) / 100)
-  const mediumUsd =
-    customTiers?.medium != null
-      ? customTiers.medium
-      : Math.round((parsedUsd * activePolicy.ratios.medium) / 100)
-  const lowUsd =
-    customTiers?.low != null
-      ? customTiers.low
-      : Math.round((parsedUsd * activePolicy.ratios.low) / 100)
+  const parseTierNum = (raw, fallback) => {
+    if (raw === undefined || raw === null) return fallback
+    const n = parseFloat(String(raw))
+    return Number.isFinite(n) && n >= 0 ? Math.round(n) : 0
+  }
+
+  const presetCritical = Math.round((parsedUsd * activePolicy.ratios.critical) / 100)
+  const presetHigh = Math.round((parsedUsd * activePolicy.ratios.high) / 100)
+  const presetMedium = Math.round((parsedUsd * activePolicy.ratios.medium) / 100)
+  const presetLow = Math.round((parsedUsd * activePolicy.ratios.low) / 100)
+
+  const criticalUsd = parseTierNum(customTiers?.critical, presetCritical)
+  const highUsd = parseTierNum(customTiers?.high, presetHigh)
+  const mediumUsd = parseTierNum(customTiers?.medium, presetMedium)
+  const lowUsd = parseTierNum(customTiers?.low, presetLow)
+
+  const poolTooLow = parsedUsd < MIN_BOUNTY_USD
+  const tierExceedsPool =
+    criticalUsd > parsedUsd || highUsd > parsedUsd || mediumUsd > parsedUsd || lowUsd > parsedUsd
 
   const handleQuickPool = (amt) => {
     setIsCustomPool(false)
@@ -101,17 +104,18 @@ export function CreateBountyModal({
   const handleUsdInput = (val) => {
     setUsdAmount(val)
     setIsCustomPool(!QUICK_POOLS.includes(Number(val)))
-    setCustomTiers(null)
   }
 
   const updateTierValue = (key, rawVal) => {
-    const num = Math.max(0, Math.min(parsedUsd, parseInt(rawVal || '0', 10) || 0))
-    setCustomTiers({
-      critical: key === 'critical' ? num : criticalUsd,
-      high: key === 'high' ? num : highUsd,
-      medium: key === 'medium' ? num : mediumUsd,
-      low: key === 'low' ? num : lowUsd,
-    })
+    // Allow clearing/typing freely without jumping back to 0 mid-keystroke
+    const cleaned = rawVal.replace(/[^0-9]/g, '')
+    setCustomTiers((prev) => ({
+      critical: prev?.critical ?? String(presetCritical),
+      high: prev?.high ?? String(presetHigh),
+      medium: prev?.medium ?? String(presetMedium),
+      low: prev?.low ?? String(presetLow),
+      [key]: cleaned,
+    }))
   }
 
   const handleLogoUpload = (e) => {
@@ -144,7 +148,15 @@ export function CreateBountyModal({
       return
     }
     if (parsedUsd < MIN_BOUNTY_USD) {
-      setError(`Minimum bounty pool is $${MIN_BOUNTY_USD} USD.`)
+      setError(`Minimum bounty pool is $${MIN_BOUNTY_USD} USD worth of GNOT to launch a campaign.`)
+      return
+    }
+    if (tierExceedsPool) {
+      setError(`No single severity payout can exceed your total ${formatUSD(parsedUsd)} locked pool.`)
+      return
+    }
+    if (criticalUsd <= 0 && highUsd <= 0 && mediumUsd <= 0 && lowUsd <= 0) {
+      setError('Set at least one positive severity payout amount.')
       return
     }
     if (isProtocolApplication && !logoUrl) {
@@ -368,19 +380,28 @@ export function CreateBountyModal({
                   value={usdAmount}
                   onChange={(e) => handleUsdInput(e.target.value)}
                   placeholder="Enter custom USD pool (min $500)"
-                  className="w-full h-10 pl-7 pr-24 rounded-xl bg-black/50 border border-white/15 text-sm font-mono font-bold text-white focus:outline-none focus:border-[#E8FF2A]"
+                  className={`w-full h-10 pl-7 pr-28 rounded-xl bg-black/50 border text-sm font-mono font-bold text-white focus:outline-none ${
+                    poolTooLow
+                      ? 'border-red-500/70 focus:border-red-400'
+                      : 'border-white/15 focus:border-[#E8FF2A]'
+                  }`}
                 />
                 <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[10px] font-mono text-zinc-400">
                   {formatGNOT(escrowUgnot)}
                 </span>
               </div>
+              {poolTooLow && (
+                <div className="text-[11px] text-red-300 font-semibold">
+                  Minimum lock is ${MIN_BOUNTY_USD} USD worth of GNOT ({formatGNOT(Math.round((MIN_BOUNTY_USD / priceUsd) * UGNOT_PER_GNOT))}) to launch a verified campaign.
+                </div>
+              )}
             </div>
 
             {/* Per-Finding Cap Policy Presets + 4 Editable Severity Boxes */}
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
-                  Max Payout Per Valid Bug (Multi-Winner Pool)
+                  Manual Payout Per Criticality {customTiers ? '· Custom' : ''}
                 </span>
                 <div className="flex flex-wrap items-center gap-1">
                   {PAYOUT_POLICIES.map((p) => (
@@ -401,47 +422,102 @@ export function CreateBountyModal({
                       {p.label}
                     </button>
                   ))}
+                  {customTiers && (
+                    <button
+                      type="button"
+                      onClick={() => setCustomTiers(null)}
+                      className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#E8FF2A]/15 text-[#E8FF2A] hover:bg-[#E8FF2A]/25 transition cursor-pointer"
+                    >
+                      Reset
+                    </button>
+                  )}
                 </div>
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {[
-                  { key: 'critical', label: 'Critical', val: criticalUsd, badge: 'text-red-300' },
-                  { key: 'high', label: 'High', val: highUsd, badge: 'text-amber-300' },
-                  { key: 'medium', label: 'Medium', val: mediumUsd, badge: 'text-sky-300' },
-                  { key: 'low', label: 'Low', val: lowUsd, badge: 'text-zinc-300' },
-                ].map((tier) => (
-                  <div key={tier.key} className="rounded-xl bg-black/50 border border-white/10 p-2.5">
-                    <div className={`text-[10px] font-bold uppercase tracking-wider ${tier.badge} mb-1`}>
-                      {tier.label}
+                  {
+                    key: 'critical',
+                    label: 'Critical',
+                    raw: customTiers ? customTiers.critical : String(criticalUsd),
+                    num: criticalUsd,
+                    badge: 'text-red-300',
+                  },
+                  {
+                    key: 'high',
+                    label: 'High',
+                    raw: customTiers ? customTiers.high : String(highUsd),
+                    num: highUsd,
+                    badge: 'text-amber-300',
+                  },
+                  {
+                    key: 'medium',
+                    label: 'Medium',
+                    raw: customTiers ? customTiers.medium : String(mediumUsd),
+                    num: mediumUsd,
+                    badge: 'text-sky-300',
+                  },
+                  {
+                    key: 'low',
+                    label: 'Low',
+                    raw: customTiers ? customTiers.low : String(lowUsd),
+                    num: lowUsd,
+                    badge: 'text-zinc-300',
+                  },
+                ].map((tier) => {
+                  const tooHigh = tier.num > parsedUsd
+                  const tierGnot = Math.round((tier.num / priceUsd) * UGNOT_PER_GNOT)
+                  return (
+                    <div
+                      key={tier.key}
+                      className={`rounded-xl bg-black/50 border p-2.5 ${
+                        tooHigh ? 'border-red-500/60' : 'border-white/10'
+                      }`}
+                    >
+                      <div className={`text-[10px] font-bold uppercase tracking-wider ${tier.badge} mb-1`}>
+                        {tier.label}
+                      </div>
+                      <div className="relative">
+                        <span className="absolute left-2 top-1/2 -translate-y-1/2 text-xs text-zinc-500 font-bold">$</span>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={tier.raw}
+                          onChange={(e) => updateTierValue(tier.key, e.target.value)}
+                          placeholder="0"
+                          className="w-full h-8 pl-5 pr-2 rounded-lg bg-white/[0.04] border border-white/10 text-xs font-mono font-bold text-white focus:outline-none focus:border-[#E8FF2A]"
+                        />
+                      </div>
+                      <div className={`text-[9px] font-mono mt-1 truncate ${tooHigh ? 'text-red-300' : 'text-zinc-500'}`}>
+                        {tooHigh ? 'Exceeds pool' : formatGNOT(tierGnot)}
+                      </div>
                     </div>
-                    <div className="relative">
-                      <span className="absolute left-2 top-1/2 -translate-y-1/2 text-xs text-zinc-500 font-bold">$</span>
-                      <input
-                        type="number"
-                        min="0"
-                        max={parsedUsd}
-                        value={tier.val}
-                        onChange={(e) => updateTierValue(tier.key, e.target.value)}
-                        className="w-full h-8 pl-5 pr-2 rounded-lg bg-white/[0.04] border border-white/10 text-xs font-mono font-bold text-white focus:outline-none focus:border-[#E8FF2A]"
-                      />
-                    </div>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
               <p className="text-[10px] text-zinc-500 mt-2">
-                Each severity is a per-finding cap, not a one-time split — multiple hunters get paid from your {formatUSD(parsedUsd)} pool until it runs out.
+                Type any exact dollar amount per criticality above, or click a preset. Funds pay out multiple winners from your {formatUSD(parsedUsd)} escrow until exhausted.
               </p>
             </div>
 
-            {/* Compact Fee Summary */}
-            <div className="pt-2.5 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="text-zinc-400">
-                Pool + {PLATFORM_FEE_BPS / 100}% Platform Fee ({formatUSD(feeUsd)})
-              </span>
-              <span className="font-mono font-bold text-[#E8FF2A]">
-                {formatUSD(totalUsd)} ({formatGNOT(totalUgnot)})
-              </span>
+            {/* Compact Atomic Escrow + Fee Breakdown */}
+            <div className="pt-2.5 border-t border-white/10 space-y-1 text-xs">
+              <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                <span>Locked into r/vespar Escrow (100% refundable after 7d timelock)</span>
+                <span className="font-mono text-zinc-200">{formatGNOT(escrowUgnot)}</span>
+              </div>
+              <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                <span>Platform Fee ({PLATFORM_FEE_BPS / 100}% atomic transfer)</span>
+                <span className="font-mono text-zinc-200">
+                  {formatUSD(feeUsd)} ({formatGNOT(feeUgnot)})
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-white/5">
+                <span className="text-zinc-300 font-semibold">Total On-Chain Adena Lock</span>
+                <span className="font-mono font-bold text-[#E8FF2A]">
+                  {formatUSD(totalUsd)} ({formatGNOT(totalUgnot)})
+                </span>
+              </div>
             </div>
           </div>
 
@@ -507,14 +583,16 @@ export function CreateBountyModal({
             </span>
             <button
               type="submit"
-              disabled={submitting}
-              className="px-6 py-2.5 rounded-full bg-[#E8FF2A] text-black text-xs font-bold tracking-wide hover:bg-[#d7ee1a] disabled:opacity-50 transition cursor-pointer"
+              disabled={submitting || poolTooLow || tierExceedsPool}
+              className="px-6 py-2.5 rounded-full bg-[#E8FF2A] text-black text-xs font-bold tracking-wide hover:bg-[#d7ee1a] disabled:opacity-40 transition cursor-pointer"
             >
               {submitting
-                ? 'Locking...'
-                : isProtocolApplication
-                  ? `Lock ${formatUSD(totalUsd)} & Verify`
-                  : `Lock ${formatUSD(totalUsd)} & Launch`}
+                ? 'Locking in Adena...'
+                : poolTooLow
+                  ? `Min $${MIN_BOUNTY_USD} Required`
+                  : isProtocolApplication
+                    ? `Lock ${formatUSD(totalUsd)} & Verify`
+                    : `Lock ${formatUSD(totalUsd)} & Launch`}
             </button>
           </div>
         </form>

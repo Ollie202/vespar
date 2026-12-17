@@ -1,10 +1,11 @@
-import { NETWORK_CONFIG, TREASURY_ADDRESS } from '../config'
+import { MEDIATOR_ADDRESS, NETWORK_CONFIG, TREASURY_ADDRESS } from '../config'
 
 export const CHAIN_ID = NETWORK_CONFIG.chainId
 export const RPC_URL = NETWORK_CONFIG.rpcUrl
 export const REALM_PATH = NETWORK_CONFIG.realmPath
 export const PACKAGE_PATH = NETWORK_CONFIG.packagePath
 export const GNOWEB_URL = NETWORK_CONFIG.gnowebRealmUrl
+export const VESPAR_MEDIATOR_ADDRESS = MEDIATOR_ADDRESS
 export const VESPAR_TREASURY_ADDRESS = TREASURY_ADDRESS
 export const VESPAR_X_URL = 'https://x.com/vespar_escrow'
 export const VESPAR_GITHUB_URL = 'https://github.com/Ollie202/vespar'
@@ -28,17 +29,17 @@ export const DEMO_ACCOUNTS = {
   owner4: 'g1m3r7d9n2l5q8s4t6k1p9v3w5x7z2c4b6n8h0f4',
   owner5: 'g1g9r2d4o6t8r3s5u7y1p2w4q6e8r0t2y4u6i8o0',
   owner6: 'g1e7g5s3m1l9t7s5g3w1l9t7k5y3p1r9n7b5v3c1',
-  judge1: 'g19yfacw76szueehfcam6v0y9we5utl9uk8yxak2',
-  judge2: 'g1vcjgavfuaut3px2sqafg5z2ddxkkd9ee99a964',
-  judge3: 'g12zqspf300hqxx6df65fycpsfhd76rmtmflftmy',
+  judge1: 'g1fcl89202upde7en0kc0hvvuy7uvge6p0agl7ad',
+  judge2: 'g17m38u7k6p87v069nk3ptp4y7nrzut4rxm79gt5',
+  judge3: MEDIATOR_ADDRESS,
 }
 
 export const ROLE_LABELS = {
   [DEMO_ACCOUNTS.hacker]: 'Bug Hunter',
   [DEMO_ACCOUNTS.owner]: 'Protocol Owner',
-  [DEMO_ACCOUNTS.judge1]: 'Trusted Judge #1',
-  [DEMO_ACCOUNTS.judge2]: 'Trusted Judge #2',
-  [DEMO_ACCOUNTS.judge3]: 'Trusted Judge #3',
+  [DEMO_ACCOUNTS.judge1]: 'Security Council #1',
+  [DEMO_ACCOUNTS.judge2]: 'Security Council #2',
+  [DEMO_ACCOUNTS.judge3]: 'Lead Mediator (Seat #3)',
 }
 
 const PROFILE_STORAGE_PREFIX = 'vespar_profile_v1_'
@@ -254,7 +255,7 @@ export function loadProfileMeta(address) {
       hideFromLeaderboard: false,
     },
     [DEMO_ACCOUNTS.judge1]: {
-      displayName: 'Judge #1 · GnoSec',
+      displayName: 'Council #1 · GnoSec',
       handle: '@gnosec_j1',
       role: 'judge',
       bio: 'Independent security arbitrator on the Vespar 2-of-3 dispute panel.',
@@ -266,6 +267,20 @@ export function loadProfileMeta(address) {
       portfolioUrl: '',
       avatarDataUrl: '',
       companyLogoUrl: '',
+    },
+    [DEMO_ACCOUNTS.judge3]: {
+      displayName: 'Vespar Lead Mediator',
+      handle: '@vespar_mediator',
+      role: 'judge',
+      bio: 'Official 3rd tie-breaking mediator on the Vespar 2-of-3 Security Council & Human Support Desk.',
+      xHandle: '@vespar_escrow',
+      xConnected: true,
+      github: 'Ollie202',
+      githubConnected: true,
+      githubRepos: 12,
+      portfolioUrl: 'https://vespar.vercel.app',
+      avatarDataUrl: '/logo.png',
+      companyLogoUrl: '/logo.png',
     },
   }
   return (
@@ -516,11 +531,18 @@ export function createInitialDemoState() {
     judges: [DEMO_ACCOUNTS.judge1, DEMO_ACCOUNTS.judge2, DEMO_ACCOUNTS.judge3],
     judgeHistory: [
       {
-        id: 1,
-        changedAt: now - 86400 * 6,
-        changedBy: DEMO_ACCOUNTS.owner,
-        reason: 'Genesis Security Council activation (Onyx Testnet)',
+        id: 2,
+        changedAt: now - 3600,
+        changedBy: 'g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz',
+        reason: 'Lead Mediator seated on Council Seat #3 (Onyx Height 1925201)',
         newJudges: [DEMO_ACCOUNTS.judge1, DEMO_ACCOUNTS.judge2, DEMO_ACCOUNTS.judge3],
+      },
+      {
+        id: 1,
+        changedAt: now - 86400 * 2,
+        changedBy: 'g1mfmmt56smh0e7fhj59y5d8q6vecz6xmc94hxzz',
+        reason: 'Genesis Security Council activation (Onyx Testnet v2/vespar)',
+        newJudges: [DEMO_ACCOUNTS.judge1, DEMO_ACCOUNTS.judge2, 'g1c27a57j2d72s97c2f34t366s7647849s3m86s9'],
       },
     ],
     ownerPaidOnTime: {

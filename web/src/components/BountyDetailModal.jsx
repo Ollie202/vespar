@@ -18,6 +18,7 @@ import {
   Globe,
   Hash,
   Lock,
+  MessageSquare,
   Send,
   ShieldAlert,
   ShieldCheck,
@@ -83,6 +84,7 @@ export function BountyDetailModal({
   onJudgeVote,
   onRequestWithdraw,
   onExecuteWithdraw,
+  onOpenMediationChat,
 }) {
   const [activeTab, setActiveTab] = useState('submit')
   const [feedback, setFeedback] = useState(null)
@@ -900,9 +902,25 @@ export function BountyDetailModal({
               {/* Tab 4: Private Mediation / 7-Day Anti-Lowball Escalation */}
               {activeTab === 'dispute' && (
                 <div className="space-y-3">
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.05] border border-white/10 text-[10px] font-bold uppercase tracking-wider text-zinc-300">
-                    <Lock className="w-3 h-3 text-[#E8FF2A]" />
-                    Private Mediation · Visible only to Researcher, Protocol &amp; 3-Judge Council
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.05] border border-white/10 text-[10px] font-bold uppercase tracking-wider text-zinc-300">
+                      <Lock className="w-3 h-3 text-[#E8FF2A]" />
+                      Private Mediation · Researcher, Protocol &amp; Mediator
+                    </div>
+                    {onOpenMediationChat && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenMediationChat({
+                            bountyId: bounty.id,
+                            reportId: Number(disputeReportId) || openDisputes[0]?.id || null,
+                          })
+                        }
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#E8FF2A] text-black text-[11px] font-extrabold hover:bg-[#d7ee1a] transition cursor-pointer"
+                      >
+                        <MessageSquare className="w-3.5 h-3.5" /> Open 3-Way Mediation Chat
+                      </button>
+                    )}
                   </div>
                   <p className="text-xs text-zinc-400">
                     If <strong className="text-white">{ownerCompanyName}</strong> ghosts you or <strong className="text-white">unfairly lowballs your severity</strong> within 7 days of payout, request mediation by revealing your exact original report + salt. <code className="text-zinc-200">RevealAndDispute</code> verifies <code className="text-zinc-200">sha256(text + salt)</code> on-chain and escalates privately to the Security Council.

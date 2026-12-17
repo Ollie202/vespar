@@ -24,11 +24,14 @@ import { PublicProfileView } from './components/PublicProfileView'
 import { ActivityView } from './components/ActivityView'
 import { ProfilePage } from './components/ProfilePage'
 import { ProfileAvatar, ProfileSetupModal } from './components/ProfileSetupModal'
+import { SupportWidget } from './components/SupportWidget'
 import { Footer } from './components/Footer'
 import {
   DEFAULT_GNOT_USD_PRICE,
   GNOWEB_URL,
+  MIN_BOUNTY_USD,
   REALM_PATH,
+  VESPAR_MEDIATOR_ADDRESS,
   WITHDRAW_TIMELOCK_SEC,
   clearLegacyProfileCache,
   connectAdenaWallet,
@@ -48,8 +51,10 @@ import {
   ugnotToUsd,
 } from './lib/vesparClient'
 import {
+  createSupportTicket,
   fetchProfileFromSupabase,
   fetchVesparStateFromSupabase,
+  findMediationTicketForReport,
   sendAlertRequest,
   syncProfileToSupabase,
   upsertBountyToSupabase,
@@ -87,6 +92,7 @@ export default function App() {
   const [filterMenuOpen, setFilterMenuOpen] = useState(false)
   const [selectedBountyId, setSelectedBountyId] = useState(null)
   const [selectedProfileAddr, setSelectedProfileAddr] = useState(null)
+  const [supportTrigger, setSupportTrigger] = useState(null)
   const [toast, setToast] = useState(null)
 
   const walletMenuRef = useRef(null)
@@ -360,6 +366,12 @@ export default function App() {
   }) => {
     if (!Number.isFinite(lockedAmount) || lockedAmount <= 0) {
       throw new Error('Escrow lock amount must be greater than 0')
+    }
+    const lockUsd = ugnotToUsd(lockedAmount, priceUsd)
+    if (lockUsd < MIN_BOUNTY_USD - 0.5) {
+      throw new Error(
+        `Protocols must lock at least $${MIN_BOUNTY_USD} USD worth of GNOT to launch a verified campaign.`
+      )
     }
 
     const effectiveAddr = pendingAuth?.addr || (connected ? walletAddr : '')
@@ -636,6 +648,31 @@ export default function App() {
       votes: {},
     }
     upsertDisputeToSupabase(newDispute)
+    // Automatically open a persistent 3-Way Mediation Room (Hunter <-> Protocol <-> Vespar Mediator)
+    try {
+      const bounty = state.bounties.find((b) => b.id === report.bountyID)
+      const existingTicket = await findMediationTicketForReport(reportID)
+      if (existingTicket) {
+        setSupportTrigger({ open: true, ticketId: existingTicket.id })
+      } else {
+        const hunterMeta = loadProfileMeta(report.hacker)
+        const ticket = await createSupportTicket({
+          type: 'mediation',
+          subject: `${isEscalation ? 'Severity Escalation' : 'Dispute'}: Report #${reportID} on ${bounty?.title || `Bounty #${report.bountyID}`}`,
+          createdBy: walletAddr,
+          hunterAddress: report.hacker,
+          protocolAddress: bounty?.owner || '',
+          bountyId: report.bountyID,
+          reportId: reportID,
+          senderRole: 'hunter',
+          senderName: hunterMeta?.displayName || shortenAddr(report.hacker),
+          initialMessage: `SHA-256 preimage verified on-chain via RevealAndDispute.\n\nRevealed Report:\n${reportText}`,
+        })
+        setSupportTrigger({ open: true, ticketId: ticket.id })
+      }
+    } catch {
+      // Non-blocking if Supabase is temporarily unreachable
+    }
     setState((prev) => ({
       ...prev,
       reports: prev.reports.map((r) =>
@@ -872,12 +909,15 @@ export default function App() {
     ? state.bounties.filter((b) => b.owner === walletAddr).reduce((s, b) => s + b.lockedAmount, 0)
     : 0
   const isOwner = currentProfile?.role === 'owner' || state.bounties.some((b) => b.owner === walletAddr)
+  const isMediator =
+    Boolean(connected && walletAddr) &&
+    walletAddr.toLowerCase() === VESPAR_MEDIATOR_ADDRESS.toLowerCase()
 
   return (
     <div className="min-h-screen flex flex-col bg-[#060607]">
       {/* Toast Notification */}
       {toast && (
-        <div className="fixed bottom-5 right-5 z-[70] px-4 py-2.5 rounded-full bg-[#E8FF2A] text-black text-xs font-bold shadow-xl flex items-center gap-2 max-w-[calc(100vw-2.5rem)]">
+        <div className="fixed bottom-20 right-5 z-[70] px-4 py-2.5 rounded-full bg-[#E8FF2A] text-black text-xs font-bold shadow-xl flex items-center gap-2 max-w-[calc(100vw-2.5rem)]">
           <Check className="w-3.5 h-3.5 shrink-0" />
           <span className="truncate">{toast}</span>
         </div>
@@ -1036,7 +1076,11 @@ export default function App() {
                         {currentProfile?.displayName || shortenAddr(walletAddr)}
                       </div>
                       <div className="text-[11px] font-medium text-zinc-500 truncate">
-                        {isOwner ? 'Protocol Owner' : 'Bug Hunter'}
+                        {isMediator
+                          ? 'Lead Mediator (Council Seat #3)'
+                          : isOwner
+                            ? 'Protocol Owner'
+                            : 'Bug Hunter'}
                       </div>
                     </div>
                   </div>
@@ -1517,6 +1561,9 @@ export default function App() {
           onJudgeVote={handleJudgeVote}
           onRequestWithdraw={handleRequestWithdraw}
           onExecuteWithdraw={handleExecuteWithdraw}
+          onOpenMediationChat={({ bountyId, reportId }) =>
+            setSupportTrigger({ open: true, mode: 'mediation', bountyId, reportId })
+          }
         />
       )}
 
@@ -1571,6 +1618,22 @@ export default function App() {
           onCreate={handleCreateBounty}
         />
       )}
+
+      {/* ==================== FLOATING AI SUPPORT & MEDIATOR DESK ==================== */}
+      <SupportWidget
+        connected={connected}
+        walletAddr={walletAddr}
+        currentProfile={currentProfile}
+        state={state}
+        gnotPrice={gnotPrice}
+        currentView={view}
+        selectedBounty={selectedBounty}
+        externalTrigger={supportTrigger}
+        onClearExternalTrigger={() => setSupportTrigger(null)}
+        onConnectAdena={handleConnectAdena}
+        onJudgeVote={handleJudgeVote}
+        onShowToast={showToast}
+      />
     </div>
   )
 }

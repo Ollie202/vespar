@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import {
   GNOWEB_URL,
+  VESPAR_MEDIATOR_ADDRESS,
   formatGNOT,
   formatUSD,
   loadProfileMeta,
@@ -219,7 +220,11 @@ export function ActivityView({
                 >
                   <div className="min-w-0">
                     <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-                      Council Seat #{idx + 1} · {voteCountForJudge(addr)} ruling{voteCountForJudge(addr) === 1 ? '' : 's'}
+                      Council Seat #{idx + 1}
+                      {addr.toLowerCase() === VESPAR_MEDIATOR_ADDRESS.toLowerCase() ? (
+                        <span className="text-[#E8FF2A]"> · Lead Mediator</span>
+                      ) : null}{' '}
+                      · {voteCountForJudge(addr)} ruling{voteCountForJudge(addr) === 1 ? '' : 's'}
                     </div>
                     <div className="text-xs font-mono text-zinc-200 truncate mt-1" title={addr}>
                       {shortenAddr(addr)}
